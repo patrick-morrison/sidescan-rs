@@ -64,7 +64,7 @@ export async function request(handle,op,o,g,revision){
  }
  return {bytes,cells:bytes.some(Boolean)}
 }
-export function connect(load,progress){
+export function connect(load,progress,busy){
  const browse=(kind='files')=>invoke('pick_log',{kind}).catch(e=>toast(String(e)))
  $('browseLog').onclick=$('open').onclick=()=>browse()
  $('browseFolder').onclick=$('addFolder').onclick=()=>browse('folder')
@@ -74,7 +74,12 @@ export function connect(load,progress){
  let queue=Promise.resolve()
  window.receiveLog=()=>{
   queue=queue.then(async()=>{
-   const batch=await invoke('pending_log')
+   // A cloud provider can take minutes to supply a project or log header.
+   // Only show a preflight indicator when the operation is perceptible.
+   const timer=setTimeout(()=>busy('Checking files and linked recordings…'),220)
+   let batch
+   try{batch=await invoke('pending_log')}
+   finally{clearTimeout(timer);busy()}
    if(batch)await load(batch.files,batch.project)
   }).catch(e=>toast(String(e)))
  }

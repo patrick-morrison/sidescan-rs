@@ -689,7 +689,7 @@ on('undo',()=>{s.o.picks.pop();adjust()})
 on('exclude',()=>{if(s.selection){s.o.exclude.push(s.selection);s.selection=null;adjust()}})
 on('unmask',()=>{s.o.exclude=[];adjust()})
 palette()
-if(DESKTOP)connect(loadBatch,(id,value)=>{if(loading?.id===id)$('progress').value=value})
+if(DESKTOP)connect(loadBatch,(id,value)=>{if(loading?.id===id)$('progress').value=value},busy)
 else if(SAMPLE)demo()
 else window.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&$('welcome').hidden){e.preventDefault();$('saveProject').click()}})
 const stem=()=>s.tracks.length===1?s.name.replace(/\.sl2$/i,''):'Survey'
