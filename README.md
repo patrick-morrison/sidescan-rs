@@ -8,6 +8,6 @@ Adjust the bottom pick, gain and track filters. Export a GeoTIFF, pings as CSV o
 
 ![Cropping a waterfall figure with a 5 m scale bar](docs/figure.png)
 
-The desktop app uses Rust and Tauri. GeoJSON projects keep the track, coverage, contacts and settings. Keep the original SL2 alongside the project.
+[Download for macOS, Windows or Linux](https://github.com/patrick-morrison/sidescan-rs/releases/latest) to save the track, coverage, contacts and settings as a GeoJSON project. Keep the original SL2 alongside it.
 
 Supports combined port/starboard channel 5. Positions assume a flat bed. Recordings stay local. Online basemaps request tiles for the area in view.
