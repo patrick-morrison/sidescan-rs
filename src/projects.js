@@ -2,7 +2,7 @@ import {limits} from './survey.js'
 import {lineFeature,restoreLine,validXY} from './gpx.js'
 import {defaults,clamp} from './core.js'
 import {$,active,text,palette,toast,save} from './ui.js'
-const checkboxes=['showMosaic','showTrack','showDem']
+const checkboxes=['showMosaic','showTrack','showDem','showWaypoints']
 const values=['palette','rate','alpha','height']
 const index=(i,n)=>Number.isInteger(i)&&i>=0&&i<n
 const interval=(a,n)=>Array.isArray(a)&&a.length===2&&a.every(i=>index(i,n))&&a[0]<=a[1]

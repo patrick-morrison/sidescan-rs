@@ -1,4 +1,4 @@
-import {span} from './core.js'
+import {span,rad,lower} from './core.js'
 
 // Inverse of point(). Use the ping heading, including any heading and
 // layback corrections, rather than snapping to the closest vessel position.
@@ -34,6 +34,29 @@ function index(t){
  return entry
 }
 
+// A curving sweep can cross the beam tolerance repeatedly. Split a
+// continuous visit only after an appreciable change of viewing direction.
+export function lookAngle(t,hit){
+ return (t.p.heading[hit.i]/rad+(hit.g<0?-90:90)+720)%360
+}
+function separation(a,b){return Math.min(Math.abs(a-b),360-Math.abs(a-b))}
+function sameRun(t,first,last,hit){
+ const dt=t.raw.time[hit.i]-t.raw.time[last.i]
+ const ds=t.p.along[hit.i]-t.p.along[last.i]
+ if(dt>30||ds>55)return false
+ if(dt<=5&&ds<=5)return true
+ return Math.sign(first.g)===Math.sign(hit.g)&&separation(lookAngle(t,first),lookAngle(t,hit))<35
+}
+// Optional angle comparison uses the beam direction (not just heading).
+// Prefer usable, nearer returns and keep the surviving panels in survey order.
+export function distinctLooks(views){
+ const keep=[]
+ const rank=v=>(v.t.p.usable[v.hit.i]?0:1e5)+Math.abs(v.hit.g)
+ for(const v of [...views].sort((a,b)=>rank(a)-rank(b))){
+  if(keep.every(k=>separation(lookAngle(v.t,v.hit),lookAngle(k.t,k.hit))>=15))keep.push(v)
+ }
+ return views.filter(v=>keep.includes(v))
+}
 export function matches(t,m){
  // A marked contact owns one exact sample. Include it in the same
  // grouping as projected hits so it replaces, not duplicates, that pass.
@@ -42,21 +65,19 @@ export function matches(t,m){
  const cached=hits.get(m)
  if(cached&&cached.anchor===anchor)return cached.out
  const [lon,lat]=m.xy,out=[]
- let last=-1,best
+ let first,last,best
  for(const block of blocks){
   const original=anchor&&anchor.i>=block.start&&anchor.i<block.end
   if(!original&&(lon<block.west||lon>block.east||lat<block.south||lat>block.north))continue
   for(let i=block.start;i<block.end;i++){
    const hit=anchor?.i===i?anchor:beamHit(t,m.xy,i)
    if(!hit)continue
-   // Coalesce adjacent pings seeing the same waypoint, keeping each
-   // separate pass through it, even within a single recording.
-   if(last<0||p.along[i]-p.along[last]>5||r.time[i]-r.time[last]>5){
+   if(!last||!sameRun(t,first,last,hit)){
     if(best)out.push(best)
-    best=null
+    first=hit;best=hit
    }
-   if(!best||hit===anchor||best!==anchor&&hit.error<best.error)best=hit
-   last=i
+   if(hit===anchor||best!==anchor&&hit.error<best.error)best=hit
+   last=hit
   }
  }
  if(best)out.push(best)
@@ -98,4 +119,17 @@ export function choosePass(s,m){
   }
  }
  return best
+}
+
+// Each panel is a separate ground-range waterfall. Pixel spacing in both
+// directions is the same, regardless of the sounder's range and ping rate.
+export function cropPass({t,hit},width,w,h){
+ const {along}=t.p,mid=along[hit.i],rows=new Int32Array(h)
+ for(let y=0;y<h;y++){
+  const d=mid+(h/2-y-.5)*width/w
+  if(d<0||d>along.at(-1)){rows[y]=-1;continue}
+  const i=lower(along,d)
+  rows[y]=i&&d-along[i-1]<along[i]-d?i-1:i
+ }
+ return {w,h,rows,mode:'flat',centre:hit.g,range:width/2,o:{...t.o,side:'both',outer:100}}
 }

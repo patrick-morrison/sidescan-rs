@@ -1,3 +1,5 @@
+import Delaunator from 'delaunator'
+import {bins,interpolate} from './surface.js'
 import * as T from 'three'
 import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js'
 const W=3072,H=3200
@@ -66,7 +68,7 @@ function prepareScene(el){
  camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix()
  resetTerrain()
 }
-export function draw3D(el,canvas,z,w,h,exag,reset){
+export function draw3D(el,canvas,z,w,h,exag,reset,s,bbox){
  prepareScene(el)
  const nx=Math.min(400,canvas.width-1),ny=Math.min(400,canvas.height-1)
  const geom=new T.PlaneGeometry(w,h,nx,ny);geom.rotateX(-Math.PI/2)
@@ -86,7 +88,16 @@ export function draw3D(el,canvas,z,w,h,exag,reset){
  geom.setIndex(indices);geom.computeVertexNormals()
  const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4
  mesh=new T.Mesh(geom,new T.MeshLambertMaterial({map:tex,side:T.DoubleSide}))
- mesh.position.y=sum/Math.max(count,1)*exag;scene.add(mesh)
+ const mid=sum/Math.max(count,1)
+ mesh.position.y=mid*exag;scene.add(mesh)
+ if(s){
+  const [a,b,c,d]=bbox
+  marker=new T.Points(new T.BufferGeometry().setFromPoints([new T.Vector3()]),
+   new T.PointsMaterial({color:0xffffff,size:7,sizeAttenuation:false,depthTest:false}))
+  marker.renderOrder=2;mesh.add(marker)
+  project=(t,i)=>[(t.p.lon[i]-(a+c)/2)*s.p.mx,-t.p.bed[i]*exag,((b+d)/2-t.p.lat[i])*s.p.my]
+  moveMarker(s.current)
+ }
  if(reset){
   const f=Math.max(w/camera.aspect,h,10)*1.27
   camera.position.set(-f*.19,f*.75,f*.78);controls.target.set(0,0,0)
@@ -95,8 +106,31 @@ export function draw3D(el,canvas,z,w,h,exag,reset){
  renderer.render(scene,camera)
 }
 
-// Each point is an along-track bottom pick. Do not turn backscatter into
-// height or triangulate across unsounded water between passes.
+// Geographic extent and texture coordinates match the map mosaic.
+export function depthSurface(s,limits,bbox,texture,drape){
+ const data=bins(s,limits,bbox)
+ if(data.points.length<3)return null
+ const {triangles}=Delaunator.from(data.points)
+ const w=texture.width,h=texture.height
+ const result=interpolate(data,triangles,w,h)
+ if(!result)return null
+ const {low,high,z}=result
+ const canvas=document.createElement('canvas')
+ canvas.width=w;canvas.height=h
+ const ctx=canvas.getContext('2d'),image=ctx.createImageData(w,h)
+ const stops=[[255,208,113],[127,241,194],[53,200,229],[118,138,255]]
+ for(let i=0;i<z.length;i++){
+  if(!z[i])continue
+  const k=Math.max(0,Math.min(3,(z[i]-low)/Math.max(.05,high-low)*3)),j=Math.min(2,Math.floor(k))
+  for(let a=0;a<3;a++)image.data[i*4+a]=stops[j][a]*(1-k+j)+stops[j+1][a]*(k-j)
+  image.data[i*4+3]=255
+ }
+ ctx.putImageData(image,0,0)
+ if(drape)ctx.drawImage(texture,0,0)
+ return {...result,canvas}
+}
+
+// The separate points view shows individual along-track bottom picks.
 export function drawSoundings(el,s,limits,[a,b,c,d],exag,reset){
  const {mx,my}=s.p,midX=(a+c)/2,midY=(b+d)/2
  const w=(c-a)*mx,h=(d-b)*my

@@ -176,3 +176,45 @@ test('pass order stays fixed across recordings and retains a marked ping only on
  assert.deepEqual(order(),expected.slice(0,2))
  assert.equal(passes(s,m)[0].hit,m)
 })
+
+import {cropPass,lookAngle} from './src/waypoints.js'
+import {interpolate,bins} from './src/surface.js'
+
+test('a continuous sweeping turn produces one view, a return visit produces another',()=>{
+ const t=crossing('a'),m={xy:[.00008,0]}
+ t.p.lat[3]=0;t.p.heading=[0,.04,.12,.12];t.p.along=[0,8,16,120];t.raw.time=[0,6,12,110]
+ assert.deepEqual(matches(t,m).map(h=>h.i),[1,3])
+ assert.equal(lookAngle(t,{i:0,g:1}),90)
+ assert.equal(lookAngle(t,{i:0,g:-1}),270)
+})
+test('contact sheet crops centre the selected ping at a shared ground scale',()=>{
+ const t=crossing('a')
+ t.p.along=[0,1,2,3]
+ const crop=cropPass({t,hit:{i:1,g:-8}},5,5,5)
+ assert.deepEqual([...crop.rows],[3,2,1,0,-1])
+ assert.equal(crop.centre,-8)
+ assert.equal(crop.range,2.5)
+ assert.equal(crop.mode,'flat')
+ assert.equal(cropPass({t,hit:{i:2,g:20}},5,5,5).range,crop.range)
+})
+test('depth surface follows the soundings and leaves holes outside support',()=>{
+ const grid={w:10,h:10,points:[[0,0,10],[10,0,20],[0,10,30]]}
+ const z=interpolate(grid,[0,1,2],11,11).z
+ assert.equal(z[2*11+3],17)
+ assert.equal(z[10*11+10],0)
+ assert.equal(interpolate({...grid,points:[[0,0,1],[5,0,1],[10,.01,1]]},[0,1,2],11,11),null)
+ assert.equal(interpolate({...grid,points:[[0,0,1],[150,0,1],[0,10,1]]},[0,1,2],11,11),null)
+ const t=crossing('a'),state={tracks:[t],p:t.p}
+ t.p.bed=[5,6,100,9];t.p.usable=[1,1,1,0]
+ const sample=()=>bins(state,()=>[0,3],[0,-.0001,.0001,0]).points
+ assert.equal(sample()[0][2],6)
+ t.visible=false;assert.equal(sample().length,0)
+})
+
+import {distinctLooks} from './src/waypoints.js'
+test('distinct beam bearings cross north and prefer the closer view',()=>{
+ const t=crossing('a')
+ t.p.heading=[-Math.PI/2-.05,-Math.PI/2+.05,-Math.PI/2,0]
+ const views=[21,10,-15,12].map((g,i)=>({t,hit:{g,i}}))
+ assert.deepEqual(distinctLooks(views),views.slice(1))
+})

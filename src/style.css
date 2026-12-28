@@ -261,3 +261,22 @@ body.gpxOnly #chart{display:flex;min-height:350px}
 
 @container(max-width:430px){#temperature{display:none}}
 #source.soundings::before{content:'';display:inline-block;width:58px;height:6px;border-radius:3px;background:linear-gradient(90deg,#ffd071,#7ff1c2,#35c8e5,#768aff);margin-right:6px}
+#passes #sheet{width:auto;padding:0 10px 0 8px;gap:5px;font-size:12px;border-left:1px solid #ffffff35;border-radius:0 7px 7px 0}
+#passes #sheet svg{width:15px}
+#surface{position:absolute;left:10px;top:10px;background-color:#fffffff2;height:29px;border:0}
+#exag{color:#18303a}
+#waypointEye[aria-pressed=false]{color:#88959e}
+dialog:has(#sheetGrid){width:min(1080px,96vw)}
+dialog:has(#sheetGrid) #title{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+#sheetTools{display:flex;gap:12px;flex-wrap:wrap;align-items:center;padding:12px 0;position:sticky;top:0;background:#fff;z-index:1}
+#sheetTools label{margin:0;gap:6px;font-size:12px}
+#sheetTools output{font-variant-numeric:tabular-nums;min-width:42px}
+#sheetTools select{margin:0}
+#saveSheet{margin-left:auto}
+#sheetGrid{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:12px}
+#sheetGrid button{width:100%;padding:0;height:auto;border:0;overflow:hidden;border-radius:3px}
+#sheetGrid canvas{width:100%;height:auto;display:block}
+#sheetGrid button:hover{outline:2px solid var(--accent)}
+#sheetError{color:#a03f24;padding:10px 0}
+@media(max-width:760px){#sheetGrid{grid-template-columns:repeat(min(2,var(--cols)),minmax(0,1fr))}#sheetTools{gap:8px}}
+@media(max-width:500px){#sheetGrid{grid-template-columns:1fr}}

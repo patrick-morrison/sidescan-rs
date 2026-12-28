@@ -4,7 +4,7 @@
 
 ![Corrected sidescan and survey mosaic at Guildford](docs/survey.png)
 
-Right-click either view to mark a contact, copy coordinates or measure. Import and export GPX waypoints, tracks and routes. Select a contact in either view or in **Contacts**. Use the waterfall arrows to compare passes.
+Right-click either view to mark a contact, copy coordinates or measure. Import and export GPX waypoints, tracks and routes. Select a contact in either view or in **Contacts**. Use the arrows to step through passes or **Sheet** to export them together at one scale. **Layers → Waypoints** toggles markers in both views.
 
 Export the visible mosaic as GeoTIFF, pings as CSV or contacts as GeoJSON.
 
@@ -14,4 +14,4 @@ Choose **Screenshot** and drag a box on either view to make a scaled PNG.
 
 **Save project** keeps tracks, coverage, contacts and settings in one GeoJSON. Keep the original recordings. Open them with the project in the browser or [download the desktop app](https://github.com/patrick-morrison/sidescan-rs/releases/latest) for macOS, Windows or Linux.
 
-Supports combined port/starboard channel 5. **3D** shows bottom picks under the boat. Gaps between lines remain empty. Positions assume a flat bed. Recordings stay local. Online basemaps request tiles for the area in view.
+Supports combined port/starboard channel 5. **3D** shows individual bottom picks or an interpolated surface with optional sidescan imagery. The surface uses smoothed depth picks and skips triangle edges over 140 m. Positions assume a flat bed. Recordings stay local. Online basemaps request tiles for the area in view.

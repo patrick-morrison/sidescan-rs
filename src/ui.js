@@ -1,5 +1,8 @@
 export const $=id=>document.getElementById(id)
 export const icons={
+ grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+ eye:'M2 12Q12 -3 22 12Q12 27 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+ eyeOff:'M3 3l18 18M6 7q-2 1-4 5 6 9 14 6M9 5q7-2 13 7l-3 4M10 10a3 3 0 0 0 4 4',
  picture:'M3 4h18v16H3zM4 17l5-5 4 4 3-3 5 5M16 8a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
  open:'M3 19V5h7l2 3h8v3M3 19l3-8h16l-3 8z',
  download:'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',

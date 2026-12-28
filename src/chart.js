@@ -2,7 +2,7 @@ import {limits,extent as surveyBounds} from './survey.js'
 import {imagery} from './imagery.js'
 import {theme,$,active,show,text,on,toast,context,paint} from './ui.js'
 import {units,point,span,clamp} from './core.js'
-import {relief,loadTerrain,draw3D,drawSoundings,moveMarker} from './terrain.js'
+import {relief,loadTerrain,depthSurface,draw3D,drawSoundings,moveMarker} from './terrain.js'
 const dem=DEM?loadTerrain(DEM):Promise.resolve()
 const gold='#ffba56'
 export function chart(s,job,seek,actions){
@@ -50,7 +50,7 @@ export function chart(s,job,seek,actions){
    map.on('move',()=>{draw();clearTimeout(timer);timer=setTimeout(refresh,160)})
    map.on('dragstart',()=>following(false))
    map.on('click',e=>{
-    if(!s.tool){
+    if(!s.tool&&$('showWaypoints').checked){
      const [X,Y]=transform()
      let selected=null,nearest=9
      for(const m of s.contacts){
@@ -67,6 +67,7 @@ export function chart(s,job,seek,actions){
  }
  function open(v){
   init();if(!map)return
+  $('surface').value=['points','depth','drape'].includes(v?.surface)?v.surface:'depth'
   if(three)set3d(false)
   revision++;patch=null;hover=null;reset=true
   if(v&&['bing','esri','wa','offline'].includes(v.base))background.set(v.base,true)
@@ -102,7 +103,8 @@ export function chart(s,job,seek,actions){
   const w=Math.round(cw*q),h=Math.round(ch*q)
   const options={bbox,w,h}
   try{
-   const enabled=(!three||!!DEM)&&$('showMosaic').checked&&s.tracks.some(t=>t.visible)
+   const style=$('surface').value
+   const enabled=(three&&style==='drape'||(!three||!!DEM)&&$('showMosaic').checked)&&s.tracks.some(t=>t.visible)
    const r=enabled?await job('map',options):{}
    await dem
    if(v!==revision)return
@@ -118,7 +120,8 @@ export function chart(s,job,seek,actions){
     const ctx=canvas.getContext('2d')
     ctx.globalAlpha=Number($('alpha').value)/100;ctx.drawImage(c,0,0)
    }
-   patch={canvas,z,n,bbox}
+   const surface=three&&!n&&style!=='points'?depthSurface(s,limits,bbox,canvas,style==='drape'):null
+   patch={canvas,z,n,bbox,surface,style}
    text('notice',enabled&&!r.cells?'No mosaic here · check track or filters':'')
    show('credit',!offline);text('source',!offline?'':(n?'Swan River · 2010 multibeam':'Local grid')+(three?' · 3D':'  /  MapLibre'))
    draw()
@@ -130,19 +133,25 @@ export function chart(s,job,seek,actions){
   if(!patch)return
   const [a,b,c,d]=patch.bbox
   if(!s.p){set3d(false);return}
-  $('source').classList.toggle('soundings',!patch.n)
+  show('surface',!patch.n)
+  $('source').classList.toggle('soundings',!patch.n&&(!patch.surface||patch.style!=='drape'))
   if(patch.n){
    draw3D($('terrain'),patch.canvas,patch.z,(c-a)*s.p.mx,(d-b)*s.p.my,+$('height').value,reset)
+  }else if(patch.surface){
+   const {canvas,z,low,high}=patch.surface
+   draw3D($('terrain'),canvas,z,(c-a)*s.p.mx,(d-b)*s.p.my,+$('height').value,reset,s,patch.bbox)
+   text('source','Interpolated · '+low.toFixed(1)+'–'+high.toFixed(1)+' m')
+   text('notice','')
   }else{
    const result=drawSoundings($('terrain'),s,limits,patch.bbox,+$('height').value,reset)
    if(!result){set3d(false);toast('No depth soundings in view. Fit the survey or check track visibility.');return}
-   text('source','Along-track depth · '+result)
+   text('source',(patch.style==='points'?'Along-track depth':'Sparse coverage · soundings only')+' · '+result)
    text('notice','')
   }
   reset=false
  }
  function set3d(b){
-  three=b;reset=true;if(!b)$('source').classList.remove('soundings')
+  show('surface',false);three=b;reset=true;if(!b)$('source').classList.remove('soundings')
   active('three',b);active('two',!b);show('terrain',b);show('nav',!b);show('exag',b)
   $('overlay').style.visibility=b?'hidden':'visible'
   $('terrain').style.background='#0e1820'
@@ -200,7 +209,7 @@ export function chart(s,job,seek,actions){
    const x=X(xy[0]),y=Y(xy[1])
    ctx.beginPath();ctx.arc(x,y,radius,0,7);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#0b1a20';ctx.lineWidth=2;ctx.stroke()
   }
-  for(const m of s.contacts)dot(m.xy,gold,m===s.selected?8:5)
+  if($('showWaypoints').checked)for(const m of s.contacts)dot(m.xy,gold,m===s.selected?8:5)
   if(s.current?.visible&&p.good[i]){
    const limit=span(r,p,i),a=point(p,i,-limit),b=point(p,i,limit)
    ctx.strokeStyle='#fffffff0';ctx.lineWidth=1.2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));ctx.lineTo(X(b[0]),Y(b[1]));ctx.stroke();ctx.setLineDash([])
@@ -209,7 +218,7 @@ export function chart(s,job,seek,actions){
    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#092028';ctx.lineWidth=2;ctx.stroke();ctx.restore()
   }
   if(hover&&!s.pin&&s.current?.visible)dot(hover,'white',5)
-  const pin=s.pin||s.selected
+  const pin=s.pin||($('showWaypoints').checked&&s.selected)
   if(pin)actions.reticle(ctx,X(pin.xy[0]),Y(pin.xy[1]))
   if(s.a){
    const pos=m=>[X(m.xy[0]),Y(m.xy[1])]
@@ -226,6 +235,7 @@ export function chart(s,job,seek,actions){
  on('follow',()=>{following(!follow);if(follow)centre(true)})
  on('closer',()=>map.zoomIn());on('farther',()=>map.zoomOut())
  on('layers',()=>{show('timePanel',false);show('layerList',$('layerList').hidden)})
+ $('surface').onchange=()=>{refresh()}
  $('height').oninput=()=>{text('factor',$('height').value+'×');renderTerrain()}
  for(const id of ['showMosaic','showTrack','showDem','alpha'])$(id).onchange=refresh
  new ResizeObserver(()=>{if(map&&view.clientWidth){map.resize();refresh()}}).observe(view)
@@ -252,7 +262,7 @@ export function chart(s,job,seek,actions){
    const centre=map.getCenter()
    if(map.getZoom()<16||Math.abs(centre.lng-xy[0])>1e-9||Math.abs(centre.lat-xy[1])>1e-9)
     map.jumpTo({center:xy,zoom:Math.max(16,map.getZoom())})
-  },snapshot:()=>map?{base:$('basemap').value,center:map.getCenter().toArray(),zoom:map.getZoom(),follow,three}:null,hover(xy){hover=xy;draw()},update(){
+  },snapshot:()=>map?{base:$('basemap').value,center:map.getCenter().toArray(),zoom:map.getZoom(),follow,three,surface:$('surface').value}:null,hover(xy){hover=xy;draw()},update(){
   if(three)moveMarker(s.current)
   if(follow&&!three)centre();draw()
   if($('onlyView').checked){if(!timer)timer=setTimeout(refresh,120)}

@@ -38,6 +38,7 @@
    <button id="prevPass" data-icon="left" aria-label="Previous pass" title="Previous pass"></button>
    <span aria-live="polite"><b id="passCount"></b><span id="passHeading"></span></span>
    <button id="nextPass" data-icon="right" aria-label="Next pass" title="Next pass"></button>
+   <button id="sheet" data-icon="grid" title="Contact sheet" aria-label="Contact sheet">Sheet</button>
   </div>
   <div id="box" hidden></div><div id="hint"></div>
  </div>
@@ -69,6 +70,7 @@
    <button data-icon="fit" id="fit" title="Fit entire survey"></button>
    <button data-icon="focus" id="follow" class="active" title="Follow current ping"></button>
   </div>
+  <select id="surface" aria-label="3D view" hidden><option value="depth">Depth surface</option><option value="drape">Sidescan drape</option><option value="points">Soundings</option></select>
   <label id="exag" hidden>Vertical <input type="range" id="height" min="1" max="60" value="4"><span id="factor">4×</span></label>
   <div id="source"></div><div id="credit" hidden></div><div id="notice"></div>
   <div id="timePanel" class="popover" hidden>
@@ -81,6 +83,7 @@
   <div id="layerList" class="popover" hidden>
    <label>Base<select id="basemap" aria-label="Basemap"><option value="bing">Bing Satellite</option><option value="esri" selected>Esri World Imagery</option><option value="wa">Landgate WA</option><option value="offline">Offline grid</option></select></label>
    <label><input type="checkbox" id="showMosaic" checked> Corrected mosaic</label>
+   <label><input type="checkbox" id="showWaypoints" checked> Waypoints</label>
    <label><input type="checkbox" id="showTrack" checked> Vessel track</label>
    <label><input type="checkbox" id="showDem"> Swan River multibeam</label>
 
@@ -104,7 +107,7 @@
 </main>
 <div id="slide" hidden title="Resize contacts"></div>
 <section id="contactPanel" hidden>
- <div class="bar"><h2>Contacts</h2><span class="spacer"></span><button class="square" id="hideContacts" title="Close contacts" data-icon="close"></button></div>
+ <div class="bar"><h2>Contacts</h2><span class="spacer"></span><button class="square" id="waypointEye" aria-label="Show waypoints" title="Show or hide waypoints" aria-pressed="true" data-icon="eye"></button><button class="square" id="hideContacts" title="Close contacts" data-icon="close"></button></div>
  <input type="search" id="find" placeholder="Find a contact" aria-label="Find a contact">
  <div id="entries"></div>
  <div class="bar base"><button id="geo">GeoJSON</button><button id="table">CSV</button><button id="pointGPX">GPX</button></div>
