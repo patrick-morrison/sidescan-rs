@@ -15,11 +15,14 @@
  <input id="folder" type="file" webkitdirectory multiple hidden>
  <input id="gpxInput" type="file" accept=".gpx" multiple hidden>
  <button id="open" data-icon="open" title="Add SL2, SL3 or GPX files, or open a project">Open</button>
- <button id="tracks" class="plain" title="Survey files and visibility">Tracks <em id="trackCount">0</em></button>
  <button id="saveProject" title="Save GeoJSON project (⌘S / Ctrl+S)" hidden disabled>Save</button>
-  <button class="plain" data-icon="pin" id="mark" title="Mark a contact in either view">Mark</button>
-  <button class="plain" data-icon="ruler" id="measure" title="Measure between two points">Measure</button>
-  <button class="plain" id="contacts" data-icon="pin" title="Review contacts">Contacts <em id="count">0</em></button>
+ <span class="divider" aria-hidden="true"></span>
+ <button id="tracks" class="plain" title="Survey files and visibility">Tracks <em id="trackCount">0</em></button>
+ <button id="contacts" class="plain" title="Review contacts">Contacts <em id="count">0</em></button>
+ <span class="divider" aria-hidden="true"></span>
+ <button class="plain" data-icon="pin" id="mark" title="Mark a contact in either view">Mark</button>
+ <button class="plain" data-icon="ruler" id="measure" title="Measure between two points">Measure</button>
+ <span class="divider" aria-hidden="true"></span>
  <button id="figure" title="Drag a rectangle in either view" data-icon="picture">Screenshot</button>
  <button id="export" class="primary" data-icon="download">Export</button>
 </header>

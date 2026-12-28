@@ -250,7 +250,7 @@ export function chart(s,job,seek,actions){
   const [a,b,c,d]=getBox()
   return {canvas:result,box:[a,b,c,d],credit:$('credit').hidden?$('source').textContent:$('credit').textContent,logo:$('credit').querySelector('img')}
  }
- return {open,refresh,draw,getBox,capture,fit,invalidate(){
+ return {open,refresh,draw,getBox,capture,fit,following,invalidate(){
    revision++;patch=null;draw();refresh()
   },hold(){following(false)},reveal(xy){
    if(!map)return

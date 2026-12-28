@@ -598,20 +598,40 @@ function pickAction(e,m){
  preview(m,true)
 }
 const quick=$('quick')
-function hideMenu(){
+let resumeMenu
+function hideMenu(resume=false){
+ const start=resumeMenu
+ resumeMenu=null
  quick.hidden=true
  if(s.pin){s.pin=null;hud();map.draw()}
+ if(resume===true&&start&&!playback)start()
 }
-document.addEventListener('pointerdown',e=>{if(!quick.contains(e.target))hideMenu()},true)
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!quick.hidden){e.preventDefault();hideMenu()}})
+document.addEventListener('pointerdown',e=>{
+ if(!quick.hidden&&!quick.contains(e.target))hideMenu(!e.target.closest('button,input,select'))
+},true)
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!quick.hidden){e.preventDefault();hideMenu(true)}})
 window.addEventListener('blur',hideMenu)
 window.addEventListener('resize',hideMenu)
 function menu(e,m){
- pause();drag=null;tool('');hideMenu()
  if(!m?.xy)return toast('Choose a georeferenced bottom return in raw or corrected sidescan.')
+ const playing=!!playback
+ pause();drag=null;tool('');hideMenu()
+ let resume=playing?play:null
  const coords=m.xy[1].toFixed(7)+', '+m.xy[0].toFixed(7)
  s.pin=m;hover=null;map.hover(null)
  if(m.u==null&&Number.isFinite(m.g)){
+  // Map annotation previews the return, sometimes on a different pass.
+  if(playing){
+   const original=s.current,follow=map.snapshot().follow
+   const preview=s.tracks.find(t=>t.key===m.track)
+   const {i,zoom}=preview,mode=preview===original?$('mode').value:preview.mode
+   resume=()=>{
+    preview.i=i;preview.zoom=zoom;$('mode').value=mode
+    if(preview!==original)selectTrack(original,{defer:true})
+    else for(const id of ['in','out','scale'])$(id).disabled=['down','primary','secondary'].includes(mode)
+    map.following(follow);displaySpan=0;token++;update();play()
+   }
+  }
   if(s.current?.key!==m.track)navigate(m)
   if(['primary','secondary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
   const across=$('mode').value==='raw'?Math.hypot(m.g,s.p.bed[m.i]):Math.abs(m.g)
@@ -619,6 +639,7 @@ function menu(e,m){
   displaySpan=0
   map.hold();seek(m.i)
  }else if(m.u!=null)map.reveal(m.xy)
+ resumeMenu=resume
  hud();map.draw()
  text('location',coords+(m.g==null?' · Map only':''))
  const label=$('label')
@@ -632,7 +653,7 @@ function menu(e,m){
  quick.onsubmit=event=>{
   event.preventDefault()
   s.contacts.push({xy:m.xy,track:m.track,i:m.i,g:m.g,name:label.value.trim()||'Contact '+(s.contacts.length+1),bed:m.track?s.p.bed[m.i]:null,bearing:m.track?s.p.heading[m.i]/rad:null})
-  s.selected=s.contacts.at(-1);selectedPing=m.i;$('find').value='';hideMenu();redrawMarks()
+  s.selected=s.contacts.at(-1);selectedPing=m.i;$('find').value='';hideMenu(true);redrawMarks()
  }
  on('measureHere',()=>{hideMenu();tool('measure');s.a=m;preview(null)})
  on('copyHere',async()=>{
@@ -641,7 +662,7 @@ function menu(e,m){
    label.value=coords;label.focus();label.select()
    if(!document.execCommand('copy'))return toast('Press ⌘C or Ctrl+C to copy')
   }
-  hideMenu();toast('Coordinates copied')
+  hideMenu(true);toast('Coordinates copied')
  })
 }
 $('hud').onpointerup=e=>{
@@ -720,7 +741,7 @@ $('line').onpointermove=e=>{
  else seek(timeIndex(e))
 }
 $('line').onpointerup=()=>{if(selectionStart!=null){selectionStart=null;summary();map.refresh()}}
-function pause(){cancelAnimationFrame(playback);playback=0;$('play').innerHTML=icon('play')}
+function pause(){resumeMenu=null;cancelAnimationFrame(playback);playback=0;$('play').innerHTML=icon('play')}
 function play(){
  if(!s.p)return
  if(playback)return pause()
