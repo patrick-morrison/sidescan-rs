@@ -42,7 +42,7 @@ const contactList=contacts(s,m=>{
  }
  seek(m.i);map.focus(m.xy)
 },redrawMarks,geojson,(...args)=>download(...args))
-const map=chart(s,job,seek,{locate,menu,click:pickAction,preview,distance,ruler})
+const map=chart(s,job,seek,{locate,menu,click:pickAction,preview,distance,ruler,reticle})
 on('saveProject',()=>{if(s.p&&!loading){pause();saveProject(s,worker.id,map,layout)}})
 function busy(msg,cancel){
  show('loading',!!msg);text('message',msg||'');$('progress').removeAttribute('value')
@@ -137,6 +137,7 @@ window.ondrop=e=>{
 }
 function seek(i,quiet=false){
  if(!s.raw)return
+ if(s.selected&&s.selected.i!==i)s.selected=null
  if(!quiet)pause()
  s.i=clamp(Math.round(i),0,s.raw.n-1);hover=null
  update()
@@ -245,7 +246,12 @@ function hud(){
   const a=pos(s.a),b=Number.isFinite(s.target?.g)?pos(s.target):null
   ruler(x,a,b)
  }
- if(hover&&(!s.a||s.done)){
+ const pin=s.pin||s.selected
+ if(pin&&!aux&&Number.isFinite(pin.g)){
+  const g=pin.g
+  reticle(x,xx(mode==='flat'?g:Math.sign(g)*Math.hypot(g,p.bed[pin.i])),yy(pin.i))
+ }
+ if(hover&&!s.pin&&(!s.a||s.done)){
   const {u,v,i,g,raw}=hover
   line(0,v,w,v,'#ffffff90');line(u,32,u,h,'#ffffff90')
   const label=clock(r.time[i])+'  '+(aux?'':raw<0?'P ':'S ')+Math.abs(raw).toFixed(2)+' m'
@@ -253,6 +259,15 @@ function hud(){
   const l=x.measureText(label).width+17,left=clamp(u+12,3,w-l-4),top=clamp(v-35,33,h-28)
   x.fillStyle='#09111bee';x.fillRect(left,top,l,25);x.fillStyle='white';x.fillText(label,left+8,top+13)
  }
+}
+function reticle(ctx,x,y){
+ ctx.save();ctx.translate(x,y)
+ ctx.beginPath();ctx.arc(0,0,10,0,Math.PI*2)
+ for(let i=0;i<4;i++){ctx.rotate(Math.PI/2);ctx.moveTo(0,5);ctx.lineTo(0,17)}
+ ctx.lineWidth=4;ctx.strokeStyle='#09111bd9';ctx.stroke()
+ ctx.lineWidth=2;ctx.strokeStyle='white';ctx.stroke()
+ ctx.beginPath();ctx.arc(0,0,3,0,Math.PI*2);ctx.fillStyle=theme.light;ctx.fill()
+ ctx.restore()
 }
 function ruler(ctx,a,b){
  ctx.save()
@@ -349,11 +364,14 @@ function pickAction(e,m){
  pause()
  if(!m?.xy)return toast('Choose a seabed return with a valid depth and position.')
  if(s.tool!=='measure')return menu(e,m)
- if(!s.a||s.done){s.done=false;s.a=m;preview(null);return}
+ if(!s.a||s.done){s.done=false;s.a=m;if(m.u==null&&m.g!=null){map.hold();seek(m.i)}else if(m.u!=null)map.reveal(m.xy);preview(null);return}
  preview(m);s.done=true
 }
 const quick=$('quick')
-function hideMenu(){quick.hidden=true}
+function hideMenu(){
+ quick.hidden=true
+ if(s.pin){s.pin=null;hud();map.draw()}
+}
 document.addEventListener('pointerdown',e=>{if(!quick.contains(e.target))hideMenu()},true)
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!quick.hidden){e.preventDefault();hideMenu()}})
 window.addEventListener('blur',hideMenu)
@@ -362,12 +380,23 @@ function menu(e,m){
  pause();drag=null;tool('');hideMenu()
  if(!m?.xy)return toast('Choose a georeferenced bottom return in raw or corrected sidescan.')
  const coords=m.xy[1].toFixed(7)+', '+m.xy[0].toFixed(7)
- text('location',coords)
+ s.pin=m;hover=null;map.hover(null)
+ if(m.u==null&&Number.isFinite(m.g)){
+  if(['primary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
+  const across=$('mode').value==='raw'?Math.hypot(m.g,s.p.bed[m.i]):Math.abs(m.g)
+  s.zoom=Math.min(s.zoom,viewRange(s.raw,m.i)*.91/Math.max(.01,across))
+  displaySpan=0
+  map.hold();seek(m.i)
+ }else if(m.u!=null)map.reveal(m.xy)
+ hud();map.draw()
+ text('location',coords+(m.g==null?' · Map only':''))
  const label=$('label')
  label.value='Contact '+(s.contacts.length+1)
  quick.hidden=false
- quick.style.left=clamp(e.clientX+5,6,innerWidth-quick.offsetWidth-6)+'px'
- quick.style.top=clamp(e.clientY+5,6,innerHeight-quick.offsetHeight-6)+'px'
+ const area=$(m.u==null?'mapView':'scanView').getBoundingClientRect()
+ const left=e.clientX>area.left+area.width/2?e.clientX-quick.offsetWidth-21:e.clientX+21
+ quick.style.left=clamp(left,6,innerWidth-quick.offsetWidth-6)+'px'
+ quick.style.top=clamp(e.clientY-18,6,innerHeight-quick.offsetHeight-6)+'px'
  label.focus({preventScroll:true});label.select()
  quick.onsubmit=event=>{
   event.preventDefault()

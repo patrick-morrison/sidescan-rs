@@ -177,7 +177,9 @@ export function chart(s,job,seek,actions){
    ctx.save();ctx.translate(X(p.lon[i]),Y(p.lat[i]));ctx.rotate(p.heading[i])
    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#092028';ctx.lineWidth=2;ctx.stroke();ctx.restore()
   }
-  if(hover)dot(hover,'white',5)
+  if(hover&&!s.pin)dot(hover,'white',5)
+  const pin=s.pin||s.selected
+  if(pin)actions.reticle(ctx,X(pin.xy[0]),Y(pin.xy[1]))
   if(s.a){
    const pos=m=>[X(m.xy[0]),Y(m.xy[1])]
    actions.ruler(ctx,pos(s.a),s.target?pos(s.target):null)
@@ -207,7 +209,11 @@ export function chart(s,job,seek,actions){
   const [a,b,c,d]=getBox()
   return {canvas:result,box:[a,b,c,d],credit:$('credit').hidden?$('source').textContent:$('credit').textContent,logo:$('credit').querySelector('img')}
  }
- return {open,refresh,draw,getBox,capture,focus(xy){
+ return {open,refresh,draw,getBox,capture,hold(){following(false)},reveal(xy){
+   if(!map)return
+   const {x,y}=map.project(xy),[w,h]=size()
+   if(x<22||x>w-22||y<22||y>h-22)map.jumpTo({center:xy})
+  },focus(xy){
    if(!map)return
    following(false);if(three)set3d(false)
    map.jumpTo({center:xy,zoom:Math.max(16,map.getZoom())})
