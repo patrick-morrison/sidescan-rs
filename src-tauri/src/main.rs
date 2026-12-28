@@ -182,7 +182,7 @@ async fn save_file(request: Request<'_>) -> Result<bool, String> {
         .unwrap_or("export")
         .to_owned();
     if name.contains(['/', '\\'])
-        || ![".png", ".gpx", ".geojson", ".json", ".tif", ".csv"]
+        || ![".png", ".gpx", ".geojson", ".json", ".tif", ".csv", ".qgz"]
             .iter()
             .any(|ext| name.ends_with(ext))
     {

@@ -259,3 +259,28 @@ test('measurement follows the line in either direction, clear of endpoints and p
  assert.equal(label([200,-90],[200,27]),null)
  assert.deepEqual(label([200,220],[200,220]),[200,197])
 })
+
+import {qgisFiles} from './src/qgis.js'
+test('portable QGIS survey includes filtered lines, bottom picks and safe contact text',()=>{
+ const name='A & B <test>',xy=[115,-32],t={name,raw:{time:[1,2,3],frame:[4,5,6]},p:{
+  lon:[114,115,116],lat:[-32,-32,-32],good:[1,1,1],bed:[8,7,0],flag:[1,3,0],usable:[1,1,0]}}
+ const config={bbox:[115,-33,116,-32],bytes:new Uint8Array([1,2,3]),tracks:[{t,lo:1,hi:2}],
+  contacts:[{type:'Feature',geometry:{type:'Point',coordinates:xy},properties:{name}}],
+  lines:[{name,kind:'rte',parts:[[{xy},{xy:[116,-32]}]]}],colors:['000000','ff0000','ff2222','ff5555','ffcccc','ffffff']}
+ const files=qgisFiles(config),read=k=>new TextDecoder().decode(files[k])
+ const data=k=>JSON.parse(read('survey_'+k+'.geojson')).features
+ const xml=read('Survey.qgs')
+ assert.equal(files['survey_mosaic.tif'],config.bytes)
+ assert.match(xml,/EPSG:32750/)
+ assert.match(xml,/proj=longlat/)
+ assert.doesNotMatch(xml,/A & B/)
+ assert.deepEqual(data('tracks')[0].geometry.coordinates,[[xy,[116,-32]]])
+ assert.equal(data('gpx')[0].properties.kind,'rte')
+ assert.equal(data('contacts')[0].properties.name,name)
+ assert.equal(data('depth').length,1)
+ assert.equal(data('depth')[0].properties.depth_m,7)
+ for(const [,file] of xml.matchAll(/<datasource>attachment:([^<]+)/g))assert.ok(files[file])
+ const bare=qgisFiles({...config,tracks:[],contacts:[],lines:[],bbox:[-75,40,-74,41]})
+ assert.deepEqual(Object.keys(bare).sort(),['Survey.qgs','survey_mosaic.tif'])
+ assert.match(new TextDecoder().decode(bare['Survey.qgs']),/EPSG:32618/)
+})

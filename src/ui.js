@@ -52,7 +52,7 @@ export function context(id){
  const ctx=c.getContext('2d');if(ctx.reset)ctx.reset();else{ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,c.width,c.height)}ctx.scale(d,d);ctx.font='11px Menlo,monospace';ctx.textBaseline='middle'
  return {ctx,w,h,d}
 }
-const palettes={
+export const palettes={
  Amber:['080606','39200e','875021','d89544','ffd884','fffce1'],
  Ice:['030e17','0c3351','196380','56afc8','b2edff','ffffff'],
  Copper:['0a0609','431b20','923828','de7042','ffd095','fff9e0'],

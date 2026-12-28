@@ -1,3 +1,5 @@
+import {zip} from 'fflate'
+import {qgisFiles} from './qgis.js'
 import {rulerLabel} from './ruler.js'
 import {contactSheet} from './sheet.js'
 import {beamHit,matches,passes,choosePass,waterfallOffset} from './waypoints.js'
@@ -8,7 +10,7 @@ import {panels} from './panels.js'
 import {contactFeatures,settings,restore,restoreTrack,saveProject,normalise,matchProject} from './projects.js'
 import {newHandle,request,connect} from './native.js'
 import {viewRange,clamp,lower,rad,point,span,bounds,grid,csv,defaults,flags,units} from './core.js'
-import {theme,$,text,active,show,on,toast,modal,save,clock,icon,context,palette,paint} from './ui.js'
+import {theme,$,text,active,show,on,toast,modal,save,clock,icon,context,palette,palettes,paint} from './ui.js'
 import {chart} from './chart.js'
 const s=state()
 const red='#ff8980',gold='#ffc06c',fmt=n=>n.toLocaleString('en-US')
@@ -817,7 +819,7 @@ function exportGPX(points,lines){
 on('pointGPX',()=>exportGPX(s.contacts,[]))
 function exportDialog(){
  pause()
- modal('Export','<div id="sonarExports"><h3>Corrected mosaic</h3><label>Extent<select id="area"><option value="map">Map view</option><option value="all">All visible tracks</option><option value="scan">Active waterfall</option></select></label><label>Pixel size<select id="resolution">'+[.05,.1,.2,.25,.5,1,2,5,10].map(r=>'<option value="'+r+'">'+r+' m</option>').join('')+'</select></label><p id="details"></p><button class="primary" id="tif">Save GeoTIFF</button><h3>Survey data</h3><button id="saveCsv">Active pings · CSV</button><button id="recipe">Active processing · JSON</button><p id="scope"></p></div><h3>Plotter</h3><div id="gpxOptions"><label><input type="checkbox" id="gpxPoints"> Contacts as waypoints</label><label><input type="checkbox" id="gpxSurvey"> Visible sonar tracks</label><label><input type="checkbox" id="gpxLines"> Visible GPX tracks and routes</label></div><div class="row"><button class="primary" id="exportGPX">Save GPX</button><button id="marks">Contacts · GeoJSON</button></div>')
+ modal('Export','<div id="sonarExports"><h3>Corrected mosaic</h3><label>Extent<select id="area"><option value="map">Map view</option><option value="all">All visible tracks</option><option value="scan">Active waterfall</option></select></label><label>Pixel size<select id="resolution">'+[.05,.1,.2,.25,.5,1,2,5,10].map(r=>'<option value="'+r+'">'+r+' m</option>').join('')+'</select></label><p id="details"></p><div class="row"><button class="primary" id="qgz" title="Mosaic, survey tracks, bottom picks, contacts and GPX lines in one .qgz">Export to QGIS</button><button id="tif">Save GeoTIFF</button></div><h3>Survey data</h3><button id="saveCsv">Active pings · CSV</button><button id="recipe">Active processing · JSON</button><p id="scope"></p></div><h3>Plotter</h3><div id="gpxOptions"><label><input type="checkbox" id="gpxPoints"> Contacts as waypoints</label><label><input type="checkbox" id="gpxSurvey"> Visible sonar tracks</label><label><input type="checkbox" id="gpxLines"> Visible GPX tracks and routes</label></div><div class="row"><button class="primary" id="exportGPX">Save GPX</button><button id="marks">Contacts · GeoJSON</button></div>')
  const survey=s.tracks.filter(t=>t.visible),lines=s.lines.filter(t=>t.visible)
  $('gpxPoints').checked=!!s.contacts.length
  $('gpxPoints').disabled=!s.contacts.length
@@ -835,7 +837,7 @@ function exportDialog(){
  if(!s.p)return
  const [a,b]=limits(s.current)
  text('scope',survey.length+' visible · Active log · '+(s.selection?'Time selection · ':'')+fmt(b-a+1)+' pings · WGS84 · 8-bit intensity · 0 is no data')
- $('resolution').value='0.1'
+ $('area').value='all';$('resolution').value='0.1'
  let opts
  function recalc(){
   try{
@@ -844,8 +846,8 @@ function exportDialog(){
    if(!box||(area==='scan'?!s.p.good.some(Boolean):!survey.length))throw Error('No position available.')
    opts={...grid(s,box,+$('resolution').value),lo,hi,single:area==='scan'}
    text('details',fmt(opts.w)+' × '+fmt(opts.h)+' px · '+(opts.w*opts.h/1e6).toFixed(1)+' MB')
-   $('details').className='';$('tif').disabled=false
-  }catch(e){opts=null;text('details',e.message);$('details').className='problem';$('tif').disabled=true}
+   $('details').className='';$('qgz').disabled=$('tif').disabled=false
+  }catch(e){opts=null;text('details',e.message);$('details').className='problem';$('qgz').disabled=$('tif').disabled=true}
  }
  function fitResolution(){
   const select=$('resolution')
@@ -855,15 +857,28 @@ function exportDialog(){
  $('area').onchange=fitResolution;$('resolution').onchange=recalc;fitResolution()
  on('saveCsv',()=>download(csv(s,a,b),'text/csv','-pings.csv'))
  on('recipe',()=>download(JSON.stringify({file:s.name,bytes:s.raw.bytes,settings:s.o,extent:opts,selection:s.selection,warning:s.raw.warn,channels:s.raw.channels,format:'WGS84 · display intensity · NoData 0',palette:$('palette').value},null,2),'application/json','-processing.json'))
- on('tif',async()=>{
-  $('tif').disabled=true;text('tif','Building mosaic…')
-  const g=opts
+ for(const id of ['qgz','tif'])on(id,async()=>{
+  const g=opts,button=$(id),label=button.textContent,details=$('details')
+  const controls=[$('tif'),$('qgz'),$('area'),$('resolution')]
+  for(const el of controls)el.disabled=true
+  button.textContent='Building mosaic…'
   try{
    const result=await surveyJob('tif',g)
-   download(result.bytes,'image/tiff',!g.single&&s.tracks.length>1?'-mosaic.tif':'-'+s.raw.frame[g.lo]+'-'+s.raw.frame[g.hi]+'.tif')
-   text('details',fmt(result.cells)+' cells with data')
-  }catch(e){if($('details'))text('details',e.message)}
-  finally{if($('tif')){$('tif').disabled=false;text('tif','Save GeoTIFF')}}
+   if(!button.isConnected)return
+   if(id==='qgz'){
+    button.textContent='Packaging…'
+    const tracks=(g.single?[s.current]:survey).map(t=>{
+     const [lo,hi]=g.single?[g.lo,g.hi]:limits(t)
+     return {t,lo,hi}
+    })
+    const files=qgisFiles({bbox:g.bbox,bytes:result.bytes,colors:palettes[$('palette').value],
+     tracks,contacts:contactFeatures(s),lines,showTrack:$('showTrack').checked,showWaypoints:$('showWaypoints').checked})
+    const data=await new Promise((resolve,reject)=>zip(files,{level:1},(err,out)=>err?reject(err):resolve(out)))
+    if(button.isConnected)await download(data,'application/octet-stream','.qgz')
+   }else await download(result.bytes,'image/tiff',!g.single&&s.tracks.length>1?'-mosaic.tif':'-'+s.raw.frame[g.lo]+'-'+s.raw.frame[g.hi]+'.tif')
+   details.textContent=fmt(result.cells)+' cells with data'
+  }catch(e){details.textContent=e.message}
+  finally{for(const el of controls)el.disabled=false;button.textContent=label}
  })
 }
 on('export',exportDialog)

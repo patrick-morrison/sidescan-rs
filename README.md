@@ -6,7 +6,9 @@
 
 Right-click either view to mark a contact, copy coordinates or measure. Import and export GPX waypoints, tracks and routes. Select a contact in either view or in **Contacts**. Use the arrows to step through passes or **Sheet** to export them together at one scale. **North up** uses the heading at each contact. Beam arrows point away from the boat. **Layers → Waypoints** toggles markers in both views.
 
-Export the visible mosaic as GeoTIFF, pings as CSV or contacts as GeoJSON.
+**Sidescan to QGIS** · Choose **Export → Export to QGIS**. Open the single `.qgz` file for a colourised mosaic, survey tracks, labelled contacts, GPX lines and a toggleable bottom-pick layer. No plugin required.
+
+Separate exports include GeoTIFF, ping CSV and contact GeoJSON.
 
 Choose **Screenshot** and drag a box on either view to make a scaled PNG.
 
