@@ -237,6 +237,8 @@ main{min-width:0}
 body.starting>:is(header,#workspace,footer){visibility:hidden}
 #welcome .row{display:flex;gap:8px}
 #welcome small{color:var(--muted);font-size:12px}
+#welcome a{color:var(--accent);font-size:12px;text-underline-offset:3px}
+#welcome a:hover{color:var(--txt)}
 #trackPanel{position:fixed;top:47px;right:clamp(10px,22vw,450px);width:min(355px,96vw);padding:11px;gap:9px;z-index:7;box-shadow:0 7px 24px #15263320}
 #trackPanel .row{gap:5px}
 #trackPanel button{height:29px;padding:0 8px}
@@ -259,6 +261,7 @@ body.gpxOnly #chart{display:flex;min-height:350px}
  <h2>Drop SL2 files or a survey folder</h2>
  <div class="row"><button id="browseLog" class="primary">Open files…</button><button id="browseFolder">Folder…</button></div>
  <small>SL2 · GPX · GeoJSON project</small>
+ <a href="https://github.com/patrick-morrison/sidescan-rs/releases/latest" target="_blank" rel="noopener noreferrer">Local version available here</a>
 </div></div>
 <header>
  <div class="file"><span id="badge">EXCERPT</span><b id="name">Sidescan workspace</b></div>
