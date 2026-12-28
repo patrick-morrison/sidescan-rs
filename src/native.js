@@ -4,7 +4,7 @@ const invoke=(...args)=>window.__TAURI__.core.invoke(...args)
 let serial=0
 export function newHandle(){
  const id=++serial
- return {id,terminate(){this.closed=true;invoke('cancel_read',{id})}}
+ return {id,terminate(){this.closed=true;invoke('release_log',{id})}}
 }
 function unpack(buf,full){
  const len=new DataView(buf).getUint32(0,true)
@@ -31,7 +31,7 @@ export async function request(handle,op,o,g,revision){
   return b
  }
  if(op==='preview')return unpack(await ask('preview_log'),true)
- if(op==='load')return unpack(await ask('read_log'),true)
+ if(op==='load')return unpack(await ask('read_log',{ticket:g.file.ticket}),true)
  if(op==='adjust'){
   handle.lines=null
   return unpack(await ask('recompute',{revision}),false)
@@ -65,24 +65,18 @@ export async function request(handle,op,o,g,revision){
  return {bytes,cells:bytes.some(Boolean)}
 }
 export function connect(load,progress){
- const screen=document.createElement('div')
- screen.id='welcome'
- screen.innerHTML='<div><h2>Drop an SL2 or GeoJSON project</h2><button id="browseLog" class="primary">Open file…</button></div>'
- document.body.append(screen)
- const browse=()=>invoke('pick_log').catch(e=>toast(String(e)))
- $('browseLog').onclick=$('open').onclick=browse
- $('drop').querySelector('strong').textContent='Drop an SL2 or GeoJSON project'
- $('open').title='Open an SL2 or GeoJSON project'
- show('saveProject',true)
+ const browse=(kind='files')=>invoke('pick_log',{kind}).catch(e=>toast(String(e)))
+ $('browseLog').onclick=$('open').onclick=()=>browse()
+ $('browseFolder').onclick=$('addFolder').onclick=()=>browse('folder')
+ $('importGPX').onclick=()=>browse('gpx')
  window.dragHint=b=>show('drop',b)
  window.readProgress=progress
- window.receiveLog=async()=>{
-  try{
-   const file=await invoke('pending_log')
-   if(!file)return
-   if($('modal').open)$('modal').close()
-   await load(file)
-  }catch(e){toast(String(e))}
+ let queue=Promise.resolve()
+ window.receiveLog=()=>{
+  queue=queue.then(async()=>{
+   const batch=await invoke('pending_log')
+   if(batch)await load(batch.files,batch.project)
+  }).catch(e=>toast(String(e)))
  }
  window.addEventListener('keydown',e=>{
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'){e.preventDefault();if(!$('modal').open)$('saveProject').click()}

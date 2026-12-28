@@ -7,7 +7,7 @@
 <key>CFBundleDisplayName</key><string>SL2 Viewer</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
-<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -21,7 +21,7 @@
 <key>CFBundleTypeName</key><string>Sidescan project</string>
 <key>CFBundleTypeRole</key><string>Editor</string>
 <key>LSHandlerRank</key><string>Alternate</string>
-<key>CFBundleTypeExtensions</key><array><string>geojson</string></array>
+<key>CFBundleTypeExtensions</key><array><string>geojson</string><string>gpx</string></array>
 </dict></array>
 <key>UTImportedTypeDeclarations</key><array><dict>
 <key>UTTypeIdentifier</key><string>au.patrickmorrison.lowrance-sl2</string>

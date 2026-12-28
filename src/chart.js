@@ -1,6 +1,7 @@
+import {limits,extent as surveyBounds} from './survey.js'
 import {imagery} from './imagery.js'
 import {theme,$,active,show,text,on,toast,context,paint} from './ui.js'
-import {bounds,point,span,clamp} from './core.js'
+import {units,point,span,clamp} from './core.js'
 import {relief,loadTerrain,draw3D} from './terrain.js'
 const dem=DEM?loadTerrain(DEM):Promise.resolve()
 const gold='#ffba56'
@@ -14,11 +15,11 @@ export function chart(s,job,seek,actions){
  const size=()=>[view.clientWidth,view.clientHeight]
  function following(b){active('follow',b);follow=b}
  function fit(){
-  if(!s.p)return
-  const box=bounds(s)
+  if(!map)return
+  const box=surveyBounds(s,true)
   if(!box)return
   following(false)
-  map.fitBounds(box,{padding:38,duration:0,maxZoom:20})
+  map.fitBounds(box,{padding:38,duration:0,maxZoom:18})
   refresh()
  }
  function centre(force=false){
@@ -40,19 +41,18 @@ export function chart(s,job,seek,actions){
     return actions.locate([xy.lng,xy.lat])
    }
    chart.addEventListener('contextmenu',e=>{
-    e.preventDefault();if(s.p)actions.menu(e,pick(e))
+    e.preventDefault();actions.menu(e,pick(e))
    },true)
    chart.addEventListener('pointermove',e=>{
-    if(s.a&&!s.done&&s.p)actions.preview(pick(e))
+    if(s.a&&!s.done)actions.preview(pick(e))
    })
    chart.addEventListener('pointerleave',()=>{if(s.a)actions.preview(null)})
    map.on('move',()=>{draw();clearTimeout(timer);timer=setTimeout(refresh,160)})
    map.on('dragstart',()=>following(false))
    map.on('click',e=>{
-    if(!s.p)return
     const m=actions.locate([e.lngLat.lng,e.lngLat.lat])
     if(s.tool==='measure'||s.tool==='mark')actions.click(e.originalEvent,m)
-    else if(m.i!=null)seek(m.i)
+    else actions.navigate(m)
    })
   }catch(e){text('notice','MapLibre needs WebGL 2. Try a hardware-accelerated browser.');return}
  }
@@ -65,9 +65,10 @@ export function chart(s,job,seek,actions){
   if(Number.isFinite(v?.zoom)&&Array.isArray(v.center)&&v.center.length===2&&v.center.every(Number.isFinite)&&Math.abs(v.center[0])<=180&&Math.abs(v.center[1])<=85){
    following(!!v.follow);map.jumpTo({center:v.center,zoom:clamp(v.zoom,1,22)})
    if(v.three&&DEM)set3d(true)
+  }else if(!s.p){fit();return
   }else if(!s.p.good[s.i]){
    const i=s.p.good.findIndex(Boolean)
-   if(i<0){text('notice','No valid GPS in this log');draw();return}
+   if(i<0){fit();draw();return}
    map.jumpTo({center:point(s.p,i),zoom:17})
   }else centre(true)
   refresh()
@@ -83,16 +84,15 @@ export function chart(s,job,seek,actions){
  }
  async function refresh(){
   clearTimeout(timer);timer=null
-  if(!map||!s.p||!view.clientWidth||!s.p.good.some(Boolean))return
+  if(!map||!view.clientWidth||!view.clientHeight)return
   if(rendering){pending=true;return}
   rendering=true
   const v=++revision
   const bbox=getBox(),[cw,ch]=size(),q=Math.min(1.7,1450/Math.max(cw,ch))
   const w=Math.round(cw*q),h=Math.round(ch*q)
-  const [lo,hi]=$('onlyView').checked?s.slice:s.selection||[0,s.raw.n-1]
-  const options={bbox,w,h,lo,hi}
+  const options={bbox,w,h}
   try{
-   const enabled=$('showMosaic').checked
+   const enabled=$('showMosaic').checked&&s.tracks.some(t=>t.visible)
    const r=enabled?await job('map',options):{}
    await dem
    if(v!==revision)return
@@ -134,9 +134,11 @@ export function chart(s,job,seek,actions){
  }
  function draw(){if(!drawFrame)drawFrame=requestAnimationFrame(()=>{drawFrame=null;redraw()})}
  function redraw(capture=false){
-  if(!map||!s.p||three)return
+  if(!map||three)return
   const c=context('overlay');if(!c)return
-  const {ctx,w,h}=c,{raw:r,p,i}=s,[X,Y]=transform()
+  const {ctx,w,h}=c,{raw:r,i}=s,[X,Y]=transform()
+  const [mx,my]=units(map.getCenter().lat)
+  const p=s.p||{mx,my,good:[]}
   if(patch){
    const [a,b,c,d]=patch.bbox
    ctx.drawImage(patch.canvas,X(a),Y(d),X(c)-X(a),Y(b)-Y(d))
@@ -148,7 +150,7 @@ export function chart(s,job,seek,actions){
   for(let x=Math.ceil(a*p.mx/step);x<e*p.mx/step;x++){const u=X(x*step/p.mx);ctx.moveTo(u,0);ctx.lineTo(u,h)}
   for(let y=Math.ceil(b*p.my/step);y<f*p.my/step;y++){const v=Y(y*step/p.my);ctx.moveTo(0,v);ctx.lineTo(w,v)}
   ctx.stroke()
-  function route(start,end,color,width){
+  function route({p,raw:r},start,end,color,width){
    ctx.beginPath();let prev=false
    const skip=Math.max(1,Math.min(26,Math.floor(mpp*3)))
    for(let j=start;j<=end;j+=skip){
@@ -160,24 +162,37 @@ export function chart(s,job,seek,actions){
    }
    ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke()
   }
-  if($('showTrack').checked){
-   const [lo,hi]=$('onlyView').checked?s.slice:s.selection||[0,r.n-1]
-   route(lo,hi,'#04202799',3.7);route(lo,hi,theme.light+'bc',1.35)
-   route(Math.max(lo,s.slice[0]),Math.min(hi,s.slice[1]),theme.light,2.6)
+  if($('showTrack').checked)for(const t of s.tracks){
+   if(!t.visible)continue
+   const [lo,hi]=limits(t)
+   route(t,lo,hi,'#042027bb',3.9);route(t,lo,hi,t===s.current?theme.light:'#effaff',1.5)
+   if(t===s.current)route(t,Math.max(lo,t.slice[0]),Math.min(hi,t.slice[1]),theme.light,2.8)
+  }
+  for(const line of s.lines)if(line.visible){
+   ctx.beginPath()
+   for(const part of line.parts){
+    for(let j=0;j<part.length;j++){
+     const [x,y]=part[j].xy
+     if(j===0)ctx.moveTo(X(x),Y(y));else ctx.lineTo(X(x),Y(y))
+    }
+   }
+   if(line.kind==='rte')ctx.setLineDash([7,4])
+   ctx.strokeStyle='#062136b5';ctx.lineWidth=4;ctx.stroke()
+   ctx.strokeStyle='#78dafa';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([])
   }
   const dot=(xy,color,radius)=>{
    const x=X(xy[0]),y=Y(xy[1])
    ctx.beginPath();ctx.arc(x,y,radius,0,7);ctx.fillStyle=color;ctx.fill();ctx.strokeStyle='#0b1a20';ctx.lineWidth=2;ctx.stroke()
   }
   for(const m of s.contacts)dot(m.xy,gold,m===s.selected?8:5)
-  if(p.good[i]){
+  if(s.current?.visible&&p.good[i]){
    const limit=span(r,p,i),a=point(p,i,-limit),b=point(p,i,limit)
    ctx.strokeStyle='#fffffff0';ctx.lineWidth=1.2;ctx.setLineDash([4,4]);ctx.beginPath();ctx.moveTo(X(a[0]),Y(a[1]));ctx.lineTo(X(b[0]),Y(b[1]));ctx.stroke();ctx.setLineDash([])
    dot(a,'#ff8278',4);dot(b,'#65e2cb',4)
    ctx.save();ctx.translate(X(p.lon[i]),Y(p.lat[i]));ctx.rotate(p.heading[i])
    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#092028';ctx.lineWidth=2;ctx.stroke();ctx.restore()
   }
-  if(hover&&!s.pin)dot(hover,'white',5)
+  if(hover&&!s.pin&&s.current?.visible)dot(hover,'white',5)
   const pin=s.pin||s.selected
   if(pin)actions.reticle(ctx,X(pin.xy[0]),Y(pin.xy[1]))
   if(s.a){
@@ -209,7 +224,9 @@ export function chart(s,job,seek,actions){
   const [a,b,c,d]=getBox()
   return {canvas:result,box:[a,b,c,d],credit:$('credit').hidden?$('source').textContent:$('credit').textContent,logo:$('credit').querySelector('img')}
  }
- return {open,refresh,draw,getBox,capture,hold(){following(false)},reveal(xy){
+ return {open,refresh,draw,getBox,capture,fit,invalidate(){
+   revision++;patch=null;draw();refresh()
+  },hold(){following(false)},reveal(xy){
    if(!map)return
    const {x,y}=map.project(xy),[w,h]=size()
    if(x<22||x>w-22||y<22||y>h-22)map.jumpTo({center:xy})

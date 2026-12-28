@@ -9,7 +9,7 @@ export function contacts(s,jump,changed,exportGeo,download){
   text('count',s.contacts.length)
   if(panel.hidden)return
   list.replaceChildren()
-  $('geo').disabled=$('table').disabled=!s.contacts.length
+  $('pointGPX').disabled=$('geo').disabled=$('table').disabled=!s.contacts.length
   const q=$('find').value.trim().toLowerCase()
   for(const m of s.contacts){
    if(!m.name.toLowerCase().includes(q))continue
@@ -17,7 +17,8 @@ export function contacts(s,jump,changed,exportGeo,download){
    row.className='entry'
    const btn=document.createElement('button'),name=document.createElement('b'),meta=document.createElement('small')
    name.textContent=m.name
-   meta.textContent=clock(s.raw.time[m.i])+' · '+(m.g==null?'Map':Math.abs(m.g).toFixed(1)+' m '+(m.g<0?'P':'S'))
+   const t=s.tracks.find(t=>t.key===m.track)
+   meta.textContent=t?clock(t.raw.time[m.i])+' · '+(m.g==null?'Map':Math.abs(m.g).toFixed(1)+' m '+(m.g<0?'P':'S'))+(s.tracks.length>1?' · '+t.name:''):(m.file||'Map')
    btn.append(name,meta);btn.title=m.xy[1].toFixed(7)+', '+m.xy[0].toFixed(7)
    btn.classList.toggle('active',m===s.selected)
    btn.onclick=()=>{s.selected=m;jump(m);render()}
@@ -43,10 +44,11 @@ export function contacts(s,jump,changed,exportGeo,download){
  on('contacts',()=>toggle(panel.hidden));on('hideContacts',()=>toggle(false))
  $('find').oninput=render;on('geo',exportGeo)
  on('table',()=>{
-  const rows=['name,longitude,latitude,frame,elapsed_s,ground_m,bottom_m']
+  const rows=['name,longitude,latitude,frame,elapsed_s,ground_m,bottom_m,file']
   for(const m of s.contacts){
    const value=m.name.replace(/^[=+@-]/,"'$&").replaceAll('"','""')
-   rows.push(['"'+value+'"',...m.xy,s.raw.frame[m.i],s.raw.time[m.i],m.g,m.bed].join(','))
+   const t=s.tracks.find(t=>t.key===m.track)
+   rows.push(['"'+value+'"',...m.xy,t?.raw.frame[m.i],t?.raw.time[m.i],m.g,m.bed,'"'+String(t?.name||m.file||'').replace(/^[=+@-]/,"'$&").replaceAll('"','""')+'"'].join(','))
   }
   download(rows.join('\r\n'),'text/csv','-contacts.csv')
  })

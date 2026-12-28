@@ -10,7 +10,7 @@ pub fn extension(p: &Path, ext: &str) -> bool {
     p.extension().is_some_and(|s| s.eq_ignore_ascii_case(ext))
 }
 pub fn supported(p: &Path) -> bool {
-    extension(p, "sl2") || extension(p, "geojson")
+    extension(p, "sl2") || extension(p, "geojson") || extension(p, "gpx")
 }
 
 fn relative(base: &Path, file: &Path) -> PathBuf {
@@ -46,33 +46,24 @@ fn fingerprint(file: &Path) -> Result<String, String> {
     }
     Ok(format!("{n}-{h:016x}"))
 }
-fn resolve(path: &Path) -> Result<(PathBuf, Value), String> {
-    if extension(path, "sl2") {
-        return Ok((path.into(), Value::Null));
-    }
-    if !extension(path, "geojson") || !path.is_file() {
-        return Err("Choose a .sl2 or a project .geojson".into());
-    }
-    if path.metadata().map_err(|e| e.to_string())?.len() > 128 * 1024 * 1024 {
-        return Err("Project exceeds 128 MB".into());
-    }
-    let mut doc: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
-        .map_err(|e| e.to_string())?;
-    let mut project = doc["sidescan"].take();
-    if doc["type"] != "FeatureCollection" || project["version"] != 1 || !doc["features"].is_array()
-    {
-        return Err("Choose a sidescan project GeoJSON".into());
-    }
-    let src = PathBuf::from(project["source"].as_str().ok_or("Missing source")?);
+fn locate(dir: &Path, item: &Value) -> Result<PathBuf, String> {
+    let src = PathBuf::from(item["source"].as_str().ok_or("Missing source")?);
     let filename = src.file_name().ok_or("Missing log filename")?;
-    let dir = path.parent().unwrap();
     let matches = |p: &Path| {
-        extension(p, "sl2") && p.is_file() && fingerprint(p).is_ok_and(|v| project["identity"] == v)
+        extension(p, "sl2") && p.is_file() && fingerprint(p).is_ok_and(|v| item["identity"] == v)
     };
-    let file = if let Some(p) = [dir.join(filename), dir.join(&src)]
-        .into_iter()
-        .find(|p| matches(p))
+    let mut candidates = vec![dir.join(filename)];
+    if !src.is_absolute()
+        && !src.components().any(|c| {
+            matches!(
+                c,
+                std::path::Component::Prefix(_) | std::path::Component::RootDir
+            )
+        })
     {
+        candidates.push(dir.join(&src))
+    }
+    let file = if let Some(p) = candidates.into_iter().find(|p| matches(p)) {
         p
     } else {
         let chosen = rfd::FileDialog::new()
@@ -85,53 +76,139 @@ fn resolve(path: &Path) -> Result<(PathBuf, Value), String> {
         }
         chosen
     };
+    file.canonicalize().map_err(|e| e.to_string())
+}
+fn resolve(path: &Path) -> Result<(Vec<PathBuf>, Value), String> {
+    if !extension(path, "geojson") || !path.is_file() {
+        return Err("Choose a sidescan project".into());
+    }
+    if path.metadata().map_err(|e| e.to_string())?.len() > 128 * 1024 * 1024 {
+        return Err("Project exceeds 128 MB".into());
+    }
+    let mut doc: Value = serde_json::from_slice(&fs::read(path).map_err(|e| e.to_string())?)
+        .map_err(|e| e.to_string())?;
+    let mut project = doc
+        .get_mut("sidescan")
+        .ok_or("Missing project settings")?
+        .take();
+    if doc["type"] != "FeatureCollection" || !doc["features"].is_array() {
+        return Err("Choose a sidescan project GeoJSON".into());
+    }
+    let dir = path.parent().unwrap();
+    let files = match project["version"].as_u64() {
+        Some(1) => vec![locate(dir, &project)?],
+        Some(2) => project["tracks"]
+            .as_array()
+            .ok_or("Missing project tracks")?
+            .iter()
+            .map(|t| locate(dir, t))
+            .collect::<Result<Vec<_>, _>>()?,
+        _ => return Err("Unsupported project version".into()),
+    };
     project["contacts"] = Value::Array(
         doc["features"]
             .as_array_mut()
             .unwrap()
             .iter_mut()
-            .filter(|v| v["geometry"]["type"] == "Point")
-            .map(|v| v.take())
+            .filter(|v| v["geometry"]["type"] == "Point" || v["properties"]["kind"] == "gpx")
+            .map(Value::take)
             .collect(),
     );
-    Ok((file.canonicalize().map_err(|e| e.to_string())?, project))
+    Ok((files, project))
+}
+fn expand(path: PathBuf, out: &mut Vec<PathBuf>) -> Result<(), String> {
+    if path.is_dir() {
+        for item in fs::read_dir(path).map_err(|e| e.to_string())? {
+            let entry = item.map_err(|e| e.to_string())?;
+            if entry.file_name().to_string_lossy().starts_with('.')
+                || entry.file_type().map_err(|e| e.to_string())?.is_symlink()
+            {
+                continue;
+            }
+            expand(entry.path(), out)?
+        }
+    } else if extension(&path, "sl2") || extension(&path, "gpx") {
+        out.push(path)
+    }
+    Ok(())
 }
 #[tauri::command]
 pub async fn pending_log(app: AppHandle) -> Result<Option<Value>, String> {
-    let store = app.state::<Store>();
-    let Some(input) = store.next.lock().unwrap().take() else {
+    use std::sync::atomic::Ordering;
+    let inputs = std::mem::take(&mut *app.state::<Store>().next.lock().unwrap());
+    if inputs.is_empty() {
         return Ok(None);
-    };
+    }
     tauri::async_runtime::spawn_blocking(move||{
- let (path,project)=resolve(&input)?;
- let meta=path.metadata().map_err(|e|e.to_string())?;
- if !meta.is_file(){return Err("Choose a regular file".into())}
- let info=json!({"name":path.file_name().unwrap().to_string_lossy(),"size":meta.len(),"streaming":crate::engine::is_cloud(&meta),"project":project});
- *app.state::<Store>().pending.lock().unwrap()=Some((path,!project.is_null()));
- Ok(Some(info))
- }).await.map_err(|e|e.to_string())?
+        let store=app.state::<Store>();
+        let mut project=Value::Null;
+        let mut files=Vec::new();
+        if inputs.len()==1 && extension(&inputs[0],"geojson"){
+            (files,project)=resolve(&inputs[0])?;
+        }else{
+            if inputs.iter().any(|p|extension(p,"geojson")){return Err("Open one project at a time".into())}
+            for input in inputs{expand(input,&mut files)?}
+            files.sort();files.dedup();
+            if files.is_empty(){return Err("No SL2 or GPX files found".into())}
+        }
+        let mut batch=Vec::new();
+        let mut pending=std::collections::HashMap::new();
+        for path in files{
+            let meta=path.metadata().map_err(|e|e.to_string())?;
+            if !meta.is_file(){continue}
+            let name=path.file_name().unwrap().to_string_lossy().to_string();
+            if extension(&path,"gpx"){
+                if meta.len()>64*1024*1024{return Err(format!("{name} exceeds 64 MB"))}
+                let xml=fs::read_to_string(&path).map_err(|e|e.to_string())?;
+                batch.push(json!({"name":name,"xml":xml}));
+            }else{
+                let ticket=store.tickets.fetch_add(1,Ordering::Relaxed)+1;
+                use std::hash::{Hash, Hasher};
+                let mut hasher=std::collections::hash_map::DefaultHasher::new();
+                path.hash(&mut hasher);
+                batch.push(json!({"name":name,"sourceId":hasher.finish().to_string(),"size":meta.len(),"streaming":crate::engine::is_cloud(&meta),"ticket":ticket}));
+                pending.insert(ticket,(path,!project.is_null()));
+            }
+        }
+        *store.pending.lock().unwrap()=pending;
+        Ok(Some(json!({"files":batch,"project":project})))
+    }).await.map_err(|e|e.to_string())?
+}
+#[derive(serde::Deserialize)]
+pub struct SaveTrack {
+    id: u64,
+    limits: [usize; 2],
+    o: Settings,
 }
 #[tauri::command]
 pub async fn save_project(
     app: AppHandle,
-    id: u64,
     mut view: Value,
     contacts: Vec<Value>,
-    limits: [usize; 2],
-    o: Settings,
+    tracks: Vec<SaveTrack>,
 ) -> Result<bool, String> {
     let store = app.state::<Store>();
-    let session = store.get(id)?;
-    let source = store
-        .source
-        .lock()
-        .unwrap()
-        .clone()
-        .filter(|x| x.0 == id)
-        .ok_or("Wait for the complete log")?
-        .1;
+    let mut sources = Vec::new();
+    for t in tracks {
+        let session = store.get(t.id)?;
+        let source = store
+            .source
+            .lock()
+            .unwrap()
+            .get(&t.id)
+            .cloned()
+            .ok_or("Wait for all recordings to load")?;
+        sources.push((source, session, t))
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        let default = format!("{}.geojson", source.file_stem().unwrap().to_string_lossy());
+        let default = if sources.len() == 1 {
+            format!(
+                "{}.geojson",
+                sources[0].0.file_stem().unwrap().to_string_lossy()
+            )
+        } else {
+            "Survey.geojson".into()
+        };
         let Some(mut path) = rfd::FileDialog::new()
             .set_file_name(default)
             .add_filter("GeoJSON project", &["geojson"])
@@ -145,15 +222,23 @@ pub async fn save_project(
         if !extension(&path, "geojson") {
             return Err("Choose a .geojson filename".into());
         }
-        view["version"] = json!(1);
-        view["source"] = json!(relative(path.parent().unwrap(), &source)
-            .to_string_lossy()
-            .replace('\\', "/"));
-        view["identity"] = json!(fingerprint(&source)?);
-        let mut features = session.footprints(&o, limits);
-        for f in &mut features {
-            f["properties"]["file"] = json!(source.file_name().unwrap().to_string_lossy());
+        let mut features = Vec::new();
+        let items = view["tracks"].as_array_mut().ok_or("Missing track list")?;
+        if items.len() != sources.len() {
+            return Err("Track list mismatch".into());
         }
+        for (item, (source, session, t)) in items.iter_mut().zip(sources) {
+            item["source"] = json!(relative(path.parent().unwrap(), &source)
+                .to_string_lossy()
+                .replace('\\', "/"));
+            item["identity"] = json!(fingerprint(&source)?);
+            for mut f in session.footprints(&t.o, t.limits) {
+                f["properties"]["file"] = json!(source.file_name().unwrap().to_string_lossy());
+                f["properties"]["track"] = item["key"].clone();
+                features.push(f);
+            }
+        }
+        let id = std::process::id();
         features.extend(contacts);
         let data = serde_json::to_vec(
             &json!({"type":"FeatureCollection","sidescan":view,"features":features}),
@@ -242,9 +327,28 @@ mod tests {
           "source":relative(path.parent().unwrap(),&source),"zoom":2}});
         fs::write(&path, serde_json::to_vec(&project).unwrap()).unwrap();
         let (file, view) = resolve(&path).unwrap();
-        assert_eq!(file, source.canonicalize().unwrap());
+        assert_eq!(file, vec![source.canonicalize().unwrap()]);
         assert_eq!(view["zoom"], 2);
         assert_eq!(view["contacts"], json!([contact]));
+        let second = root.join("work/other.SL2");
+        let mut data = recording();
+        data.extend([0; 8]);
+        fs::write(&second, data).unwrap();
+        let mut survey = project.clone();
+        survey["sidescan"] = json!({"version":2,"tracks":[
+            {"key":"a","source":"other.SL2","identity":fingerprint(&second).unwrap(),"visible":false},
+            {"key":"b","source":project["sidescan"]["source"],"identity":project["sidescan"]["identity"]}
+        ]});
+        fs::write(&path, serde_json::to_vec(&survey).unwrap()).unwrap();
+        let (mut files, view) = resolve(&path).unwrap();
+        assert_eq!(files[0], second.canonicalize().unwrap());
+        assert_eq!(view["tracks"][0]["visible"], false);
+        let mut found = vec![];
+        expand(root.canonicalize().unwrap(), &mut found).unwrap();
+        files.sort();
+        found.sort();
+        assert_eq!(files, found);
+        fs::remove_file(second).unwrap();
         drop(session);
         fs::remove_file(&source).unwrap();
         fs::remove_file(&path).unwrap();

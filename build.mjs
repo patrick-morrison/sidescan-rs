@@ -10,7 +10,7 @@ const lib=root+'/maplibre-gl/dist/'
 const excerpt=''
 let html=read('src/index.html')
 const scripts=read(lib+'maplibre-gl.js').replace(/\/\/# sourceMappingURL=.*$/gm,'')+'\n;const WORKER='+JSON.stringify(desktop?'':await bundle('worker'))+', DEM="'+''+'", SAMPLE="'+excerpt+'";\n'+await bundle('app')
-html=html.replace('/*STYLES*/',()=>read(lib+'maplibre-gl.css')+read('src/style.css')).replace('/*APP*/',()=>scripts.replace(/<\/script/gi,'<\\/script')).replace('<!--LICENSES-->',()=>'<!--'+[read(lib+'LICENSE.txt'),read(root+'/three/LICENSE')].join('\n').replaceAll('--','—')+'-->')
+html=html.replace('/*STYLES*/',()=>read(lib+'maplibre-gl.css')+read('src/style.css')).replace('/*APP*/',()=>scripts.replace(/<\/script/gi,'<\\/script')).replace('<!--LICENSES-->',()=>'<!--'+[read(lib+'LICENSE.txt'),read(root+'/three/LICENSE'),read(root+'/d3-contour/LICENSE'),read(root+'/d3-array/LICENSE'),read(root+'/internmap/LICENSE')].join('\n').replaceAll('--','—')+'-->')
 if(desktop){
  const dir='src-tauri/web/'
  fs.mkdirSync(dir,{recursive:true})

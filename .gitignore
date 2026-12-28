@@ -11,3 +11,4 @@ src-tauri/target/
 *.geojson
 *.csv
 .env*
+*.[gG][pP][xX]

@@ -158,7 +158,7 @@ footer{height:29px}
 @media(min-width:761px) and (max-width:960px){.file b{font-size:12px}#chart .switch button{padding:0 7px}#chart .plain{padding:0 4px}}
 @media(max-width:670px){#proof{max-height:36vh}}
 #welcome{position:fixed;inset:0;display:grid;place-items:center;background:#f9fafb;color:#40515c}
-#welcome>div{border:1px dashed #b7c7cb;border-radius:10px;width:min(440px,80vw);height:212px;display:grid;justify-items:center;align-content:center;gap:18px}
+#welcome>div{border:1px dashed #b7c7cb;border-radius:10px;width:min(440px,94vw);height:212px;display:grid;justify-items:center;align-content:center;gap:18px}
 #welcome h2{font-weight:500;font-size:17px}
 #toast{z-index:10}
 #loading.stream{inset:auto auto 0 8px;background:white;pointer-events:none;padding:0 6px 0 0;border-radius:4px}
@@ -231,3 +231,23 @@ main{min-width:0}
 #mapBox{position:absolute;border:1.5px solid white;box-shadow:0 0 0 200vw #0308117d;pointer-events:none}
 @media(max-width:1000px){#contactPanel{position:fixed;right:0;top:49px;bottom:30px;z-index:3;box-shadow:0 3px 12px #0002;resize:horizontal}#slide{display:none}header button{padding:0 6px}}
 @media(max-width:760px){#workspace{flex:none}header #figure{font-size:0;gap:0}header #figure svg,header #contacts svg,header #mark svg,header #measure svg{display:block}#contacts em{display:none}#figureOptions .row{gap:4px}}
+
+body.starting>:is(header,#workspace,footer){visibility:hidden}
+#welcome .row{display:flex;gap:8px}
+#welcome small{color:var(--muted);font-size:12px}
+#trackPanel{position:fixed;top:47px;right:clamp(10px,22vw,450px);width:min(355px,96vw);padding:11px;gap:9px;z-index:7;box-shadow:0 7px 24px #15263320}
+#trackPanel .row{gap:5px}
+#trackPanel button{height:29px;padding:0 8px}
+#trackPanel .row:last-child button{flex:1}
+#trackRows{max-height:min(52vh,480px);overflow:auto}
+.surveyLine{display:flex;align-items:center;gap:5px;margin:3px 0}
+.surveyLine button:first-of-type{flex:1;min-width:0;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:left}
+.surveyLine .square{font-size:17px;color:var(--muted);width:24px}
+.surveyLine input{flex:none}
+#contactPanel .base{gap:3px;padding:0 5px}
+#contactPanel .base button{font-size:11px;padding:0 3px}
+body.gpxOnly #sonar,body.gpxOnly #timeline,body.gpxOnly #period,body.gpxOnly #divide,body.gpxOnly #raise,body.gpxOnly #fullMap,body.gpxOnly #three,body.gpxOnly #figure{display:none}
+body.gpxOnly main{grid-template-columns:1fr;grid-template-rows:1fr}
+body.gpxOnly #chart{display:flex;min-height:350px}
+@media(max-width:1050px){header button{padding:0 5px}header .file{padding-left:0;margin-left:0}header .file #badge{display:none}}
+@media(max-width:760px){#trackPanel{right:2vw}header button{padding:0 4px}header{overflow:auto}#welcome h2{font-size:15px}}

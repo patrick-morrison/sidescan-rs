@@ -57,3 +57,36 @@ test('display range eases over a step without changing the measurements',async()
  assert.ok(v.every((r,i)=>i===0||r>=v[i-1]&&r-v[i-1]<1))
  assert.deepEqual(raw.range,original)
 })
+
+test('GPX preserves routes, split tracks and waypoint text',async()=>{
+ const {navigation,lineFeature,restoreLine,writeGPX}=await import('./src/gpx.js')
+ const t={raw:{time:[0,1,2,3,6],n:5},p:{good:[1,0,1,1,1],lon:[2,3,4,5,6],lat:[1,2,3,4,5]}}
+ const parts=navigation(t,[0,4])
+ assert.deepEqual(parts.map(p=>p.length),[1,2,1])
+ assert.deepEqual(navigation(t,[2,3]),[parts[1]])
+ const line={kind:'trk',name:'A & B',parts,visible:false}
+ const restored=restoreLine(lineFeature(line))
+ assert.equal(restored.visible,false)
+ assert.deepEqual(restored.parts,parts)
+ const xml=writeGPX([{name:'A <mark>',xy:[115,-32]}],[restored,{...line,kind:'rte',parts:[parts[1]]}])
+ assert.match(xml,/lat="-32.000000000" lon="115.000000000"><name>A &lt;mark&gt;/)
+ assert.ok(xml.indexOf('<rte>')<xml.indexOf('<trk>'))
+ assert.equal(xml.match(/<trkseg>/g).length,3)
+ assert.throws(()=>writeGPX([{xy:[115,91]}],[]))
+})
+
+test('survey averages visible observations, retaining each track time filter',async()=>{
+ globalThis.document={querySelectorAll:()=>[],getElementById:()=>({})}
+ const {composite}=await import('./src/survey.js').finally(()=>delete globalThis.document)
+ const bbox=[1,2,3,4]
+ const tracks=[[0,10,30],[0,20,0],[0,60,80],[90,90,90]].map((worker,i)=>({
+  worker,box:bbox,visible:i!==3,selection:[i,i+1],raw:{n:10},o:{}
+ }))
+ const windows=[]
+ const result=await composite({tracks},{w:3,h:1,bbox},async(op,g,worker)=>{
+  windows.push([g.lo,g.hi])
+  return {bytes:Uint8Array.from(worker),cells:2}
+ })
+ assert.deepEqual(windows,[[0,1],[1,2],[2,3]])
+ assert.deepEqual([...result.bytes],[0,30,55])
+})

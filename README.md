@@ -1,13 +1,15 @@
 # sidescan-rs
 
-[Open the viewer](https://patrick-morrison.github.io/sidescan-rs/) and drop in a Lowrance SL2 recording. The waterfall and map follow the same ping. Right-click either view to mark a contact, copy coordinates or start a measurement.
+[Open the viewer](https://patrick-morrison.github.io/sidescan-rs/) and drop in Lowrance SL2 files or a survey folder. **Tracks** shows or hides each pass. Click a name to inspect its waterfall.
 
 ![Corrected sidescan and survey mosaic at Guildford](docs/survey.png)
 
-Adjust the bottom pick, gain and track filters. Export a GeoTIFF, pings as CSV or contacts as GeoJSON. Choose **Screenshot** and drag a box on either view to make a scaled PNG.
+Right-click either view to mark a contact, copy coordinates or measure. Import and export GPX waypoints, tracks and routes. Export the visible mosaic as GeoTIFF, pings as CSV or contacts as GeoJSON.
+
+Choose **Screenshot** and drag a box on either view to make a scaled PNG.
 
 ![Cropping a waterfall figure with a 5 m scale bar](docs/figure.png)
 
-[Download for macOS, Windows or Linux](https://github.com/patrick-morrison/sidescan-rs/releases/latest) to save the track, coverage, contacts and settings as a GeoJSON project. Keep the original SL2 alongside it.
+**Save project** keeps tracks, coverage, contacts and settings in one GeoJSON. Keep the original SL2 files. Open them with the project in the browser or [download the desktop app](https://github.com/patrick-morrison/sidescan-rs/releases/latest) for macOS, Windows or Linux.
 
 Supports combined port/starboard channel 5. Positions assume a flat bed. Recordings stay local. Online basemaps request tiles for the area in view.
