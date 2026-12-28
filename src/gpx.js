@@ -8,26 +8,39 @@ function metadata(el){
  }
  return values
 }
-function readPoint(el){
+function readPoint(el,units){
  const num=k=>el.getAttribute(k)?.trim()?Number(el.getAttribute(k)):NaN
  const xy=[num('lon'),num('lat')]
  if(!validXY(xy))throw Error('Invalid GPX position')
- return {xy,...metadata(el)}
+ const m={xy,...metadata(el)}
+ // Lowrance also writes sensor observations directly under trkpt.
+ // Retain those values and units in projects and GPX 1.1 extensions.
+ for(const node of [el,...children(el,'extensions')])for(const item of node.children){
+  const k=item.localName
+  if(k!=='watertemp'&&k!=='sog')continue
+  const value=item.textContent.trim()
+  if(!value||!Number.isFinite(Number(value)))continue
+  m[k]=value
+  const unit=k==='watertemp'?'tempunits':'sogunits'
+  m[unit]=item.getAttribute('unit')||units[unit]||''
+ }
+ return m
 }
 export function readGPX(xml,file){
  if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('Unsupported GPX document type')
  const doc=new DOMParser().parseFromString(xml,'application/xml')
  const root=doc.documentElement
  if(root.localName!=='gpx'||doc.getElementsByTagName('parsererror').length)throw Error('Invalid GPX file')
- const contacts=[],lines=[]
+ const contacts=[],lines=[],units={}
+ for(const item of children(root,'metadata')[0]?.children||[])if(['tempunits','sogunits'].includes(item.localName))units[item.localName]=item.textContent.trim()
  for(const el of root.children){
   const kind=el.localName
   if(kind==='wpt'){
-   const m=readPoint(el)
+   const m=readPoint(el,units)
    contacts.push({...m,name:m.name||'Waypoint '+(contacts.length+1),file,g:null,i:null,track:null})
   }else if(kind==='trk'||kind==='rte'){
    const segs=kind==='trk'?children(el,'trkseg'):[el]
-   const parts=segs.map(seg=>children(seg,kind+'pt').map(readPoint)).filter(a=>a.length)
+   const parts=segs.map(seg=>children(seg,kind+'pt').map(pt=>readPoint(pt,units))).filter(a=>a.length)
    const data=metadata(el)
    if(parts.length)lines.push({...data,kind,file,visible:true,name:data.name||file.replace(/\.gpx$/i,''),parts})
   }
@@ -66,7 +79,14 @@ function tags(m,keys){
 function writePoint(tag,m){
  if(!validXY(m.xy))throw Error('Invalid point in '+tag)
  const lat=m.xy[1].toFixed(9),lon=m.xy[0].toFixed(9)
- return '<'+tag+' lat="'+lat+'" lon="'+(Number(lon)===180?'-180':lon)+'">'+tags(m,fields)+'</'+tag+'>\n'
+ let sensors=''
+ for(const [key,unit] of [['watertemp',m.tempunits],['sog',m.sogunits]]){
+  if(!m[key]||!Number.isFinite(Number(m[key])))continue
+  const attr=unit?' unit="'+escapeXML(unit).replaceAll('"','&quot;')+'"':''
+  sensors+='<ss:'+key+attr+'>'+escapeXML(m[key])+'</ss:'+key+'>'
+ }
+ const extra=sensors?'<extensions xmlns:ss="https://patrick-morrison.github.io/sidescan-rs/gpx/1">'+sensors+'</extensions>':''
+ return '<'+tag+' lat="'+lat+'" lon="'+(Number(lon)===180?'-180':lon)+'">'+tags(m,fields)+extra+'</'+tag+'>\n'
 }
 export function writeGPX(contacts,lines){
  const out=['<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="sidescan-rs" xmlns="http://www.topografix.com/GPX/1/1">\n']

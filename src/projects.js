@@ -51,7 +51,7 @@ export async function matchProject(file,logs){
  const files=v.tracks.map(t=>pool.get(t.identity))
  if(files.includes(undefined)){
   const missing=v.tracks.filter((t,i)=>!files[i]).map(t=>String(t.source).split(/[\\/]/).pop())
-  throw Object.assign(Error('Choose the original SL2 files'),{missing})
+  throw Object.assign(Error('Choose the original recordings'),{missing})
  }
  return {files,project:v}
 }
@@ -72,7 +72,7 @@ export function restoreTrack(t,v){
  if(Number.isFinite(v.zoom))t.zoom=clamp(v.zoom,.5,8)
  if(interval(v.selection,n))t.selection=v.selection
  if(interval(v.slice,n))t.slice=v.slice
- if(['raw','flat','primary','down'].includes(v.mode))t.mode=v.mode
+ if(['raw','flat','primary','secondary','down'].includes(v.mode))t.mode=v.mode
  t.onlyView=!!v.onlyView;t.visible=v.visible!==false
 }
 export function restore(s,v,panels){
@@ -90,7 +90,7 @@ export function restore(s,v,panels){
   const t=s.tracks.find(t=>t.key===(a.track??(v.current==='legacy'?'legacy':null)))
   const attached=t&&index(a.ping,t.raw.n)
   const meta={}
-  for(const k of ['file','cmt','desc','sym','type','src','ele','time'])if(typeof a[k]==='string')meta[k]=a[k]
+  for(const k of ['file','cmt','desc','sym','type','src','ele','time','sog','watertemp','tempunits','sogunits'])if(typeof a[k]==='string')meta[k]=a[k]
   s.contacts.push({...meta,name:String(a.name||'Contact'),xy:xy.slice(0,2),track:attached?t.key:null,i:attached?a.ping:null,g:attached&&Number.isFinite(a.ground_m)?a.ground_m:null,bed:a.bottom_m,bearing:a.bearing_deg})
  }
  panels.restore(v.panels);text('factor',$('height').value+'×');palette()

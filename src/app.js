@@ -46,7 +46,7 @@ const contactList=contacts(s,m=>{
  if(!t){map.focus(m.xy);map.draw();return}
  t.visible=true;map.hold();selectTrack(t)
  if(Number.isFinite(m.g)){
-  if(['primary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
+  if(['primary','secondary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
   if(Math.abs(m.g)*s.zoom>viewRange(s.raw,m.i)*.95)s.zoom=1
  }
  seek(m.i);map.focus(m.xy);redraw()
@@ -84,12 +84,12 @@ function selectTrack(t,{focus=false,keepTool=false}={}){
  document.body.classList.toggle('gpxOnly',!t)
  if(!keepTool)tool('')
  if(t){
-  for(const [key,ch] of [['primary',0],['down',2]])$('mode').querySelector('[value='+key+']').disabled=!t.raw.channels[ch]
+  for(const [key,ch] of [['primary',0],['secondary',1],['down',2]])$('mode').querySelector('[value='+key+']').disabled=!t.raw.channels[ch]
   $('mode').value=t.mode
   if($('mode').selectedOptions[0].disabled)$('mode').value='flat'
-  for(const id of ['in','out','scale'])$(id).disabled=['down','primary'].includes($('mode').value)
+  for(const id of ['in','out','scale'])$(id).disabled=['down','primary','secondary'].includes($('mode').value)
   $('onlyView').checked=t.onlyView
-  text('badge',t.demo?'EXCERPT':'SL2');text('name',t.demo?'Sample':t.name)
+  text('badge',t.demo?'EXCERPT':t.name.slice(-3).toUpperCase());text('name',t.demo?'Sample':t.name)
   $('name').title=t.name
   if(DESKTOP)document.title=t.name
   controls();summary();update()
@@ -97,7 +97,7 @@ function selectTrack(t,{focus=false,keepTool=false}={}){
  }else{
   show('processing',false)
   text('badge','GPX');text('name','Waypoints & tracks');text('summary','')
-  for(const id of ['coords','speed','hdg'])text(id,'')
+  for(const id of ['coords','speed','hdg','temperature'])text(id,'')
  }
  $('onlyTrack').disabled=!t
  $('tune').disabled=!!t?.partial
@@ -149,12 +149,12 @@ async function loadBatch(files,project=null,demo=false){
   const docs=files.filter(f=>/\.geojson$/i.test(f.name))
   if(!DESKTOP&&docs.length){
    if(docs.length!==1)throw Error('Select one project at a time')
-   const found=await matchProject(docs[0],[...s.tracks.filter(t=>!t.demo).map(t=>t.file),...files.filter(f=>/\.sl2$/i.test(f.name))])
+   const found=await matchProject(docs[0],[...s.tracks.filter(t=>!t.demo).map(t=>t.file),...files.filter(f=>/\.sl[23]$/i.test(f.name))])
    files=found.files;project=found.project
   }
   if(project)project=normalise(project)
   if(project&&(s.tracks.some(t=>!t.demo)||s.contacts.length||s.lines.length)&&!confirm('Replace the open survey with this project? Save any edits first.'))return
-  const logs=files.filter(f=>/\.sl2$/i.test(f.name))
+  const logs=files.filter(f=>/\.sl[23]$/i.test(f.name))
   if(!project)logs.sort((a,b)=>Number(!!a.streaming)-Number(!!b.streaming)||a.name.localeCompare(b.name,undefined,{numeric:true}))
   for(const file of files.filter(f=>/\.gpx$/i.test(f.name))){
    try{
@@ -164,7 +164,7 @@ async function loadBatch(files,project=null,demo=false){
     lines.push(...data.lines)
    }catch(e){warnings.push(file.name+' · '+e.message)}
   }
-  if(project&&logs.length!==project.tracks.length)throw Error('Missing SL2 recording')
+  if(project&&logs.length!==project.tracks.length)throw Error('Missing recording')
   if(project)for(const f of project.contacts)if(f.properties?.kind==='gpx')restoreLine(f)
   const replace=!!project||s.demo&&!demo&&!!(logs.length||lines.length||marks.length)
   const initial=!s.current&&!s.contacts.length&&!s.lines.length
@@ -211,7 +211,7 @@ async function loadBatch(files,project=null,demo=false){
      if(initial&&index===0&&!project&&logs.length>1){
       preview=t;s.tracks.push(t);showSurvey();selectTrack(t);map.open()
      }else if(preview&&!project){
-      s.tracks.push(t);trackList.render();redraw(true)
+      s.tracks.push(t);trackList.render();map.fit(true);redraw()
      }else staged.push(t)
     }
     if(data.raw.warn)warnings.push(file.name+' · '+data.raw.warn)
@@ -223,7 +223,7 @@ async function loadBatch(files,project=null,demo=false){
    }
   }
   if(cancelled)return
-  if(!staged.length&&!marks.length&&!lines.length&&!preview&&!project)throw Error(warnings.join(' · ')||'Choose SL2 or GPX files, or a project.')
+  if(!staged.length&&!marks.length&&!lines.length&&!preview&&!project)throw Error(warnings.join(' · ')||'Choose SL2, SL3 or GPX files, or a project.')
   if(replace)clear()
   s.tracks.push(...staged)
   committed=true
@@ -234,13 +234,13 @@ async function loadBatch(files,project=null,demo=false){
   $('find').value='';selectTrack(chosen);showSurvey()
   if(project)contactList.toggle(!!project.list)
   if(initial||replace)map.open(project?.map)
-  if(!project?.map&&(s.tracks.length>1||lines.length||marks.length||!s.current))map.fit()
+  if(!project?.map&&(s.tracks.length>1||lines.length||marks.length||!s.current))map.fit(!!logs.length)
   redraw()
   if(!project&&s.tracks.length+s.lines.length>1)trackList.toggle(true)
   if(warnings.length)toast(warnings.join(' · '))
  }catch(e){
   if(e.missing){
-   modal(e.message,'<p id="missing"></p><input type="file" multiple hidden accept=".sl2" id="originals"><button class="primary" id="relink">Choose recordings</button>')
+   modal(e.message,'<p id="missing"></p><input type="file" multiple hidden accept=".sl2,.sl3" id="originals"><button class="primary" id="relink">Choose recordings</button>')
    text('missing',e.missing.join(' · '))
    on('relink',()=>$('originals').click())
    $('originals').onchange=e=>loadBatch([...files,...e.target.files])
@@ -265,7 +265,7 @@ for(const id of ['browseFolder','addFolder'])on(id,()=>$('folder').click())
 on('importGPX',()=>$('gpxInput').click())
 for(const id of ['file','folder','gpxInput'])$(id).onchange=e=>{
  let files=Array.from(e.target.files);e.target.value=''
- if(id==='folder')files=files.filter(f=>/\.(sl2|gpx)$/i.test(f.name)&&!f.name.startsWith('.'))
+ if(id==='folder')files=files.filter(f=>/\.(sl[23]|gpx)$/i.test(f.name)&&!f.name.startsWith('.'))
  if(files.length)loadBatch(files)
  else toast('No recordings or GPX files found')
 }
@@ -290,6 +290,8 @@ function update(){
  text('ping',fmt(r.frame[i]));text('depth',p.bed[i]?(p.flag[i]===1?'':'~')+p.bed[i].toFixed(2)+' m':'—')
  $('depth').title='Bottom source · '+flags[p.flag[i]]
  text('range','±'+r.range[i].toFixed(1)+' m')
+ const temp=r.temperature[i]
+ text('temperature',Number.isFinite(temp)&&temp>=-3&&temp<=50?temp.toFixed(1)+' °C':'')
  text('speed',r.speed[i].toFixed(1)+' kn')
  text('hdg',((p.heading[i]/rad+360)%360).toFixed(0).padStart(3,'0')+'°')
  text('coords',p.good[i]?p.lat[i].toFixed(6)+'°, '+p.lon[i].toFixed(6)+'°':'No position')
@@ -298,7 +300,7 @@ function update(){
 }
 let displaySpan=0,spanTime=0,spanFrame=0,spanMode=''
 function rowsFor(w,h){
- const {raw:r,p,i}=s,mode=$('mode').value,aux=['primary','down'].includes(mode)
+ const {raw:r,p,i}=s,mode=$('mode').value,aux=['primary','secondary','down'].includes(mode)
  const target=aux?Math.max(10,Math.ceil((p.bed[i]||r.range[i])*1.5/5)*5):viewRange(r,i)/s.zoom
  const now=performance.now(),dt=clamp(now-spanTime,5,35)
  if(!displaySpan||spanMode!==mode)displaySpan=target
@@ -446,7 +448,7 @@ for(const id of ['edit','mark','measure'])on(id,()=>{
  if(!s.raw&&id==='edit')return
  pause()
  if(id==='edit'){$('mode').value='raw';s.zoom=1;show('processing',false)}
- else if(['down','primary'].includes($('mode').value))$('mode').value='flat'
+ else if(['down','primary','secondary'].includes($('mode').value))$('mode').value='flat'
  tool(s.tool===id?'':id);update()
 })
 $('hud').onpointermove=e=>{
@@ -532,7 +534,7 @@ function menu(e,m){
  s.pin=m;hover=null;map.hover(null)
  if(m.u==null&&Number.isFinite(m.g)){
   if(s.current?.key!==m.track)navigate(m)
-  if(['primary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
+  if(['primary','secondary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
   const across=$('mode').value==='raw'?Math.hypot(m.g,s.p.bed[m.i]):Math.abs(m.g)
   s.zoom=Math.min(s.zoom,viewRange(s.raw,m.i)*.91/Math.max(.01,across))
   displaySpan=0
@@ -579,13 +581,13 @@ $('hud').onwheel=e=>{
  else if(s.raw)seek(s.i+Math.sign(e.deltaY)*Math.ceil(Math.abs(e.deltaY)*.26))
 }
 function zoom(k){
- if(['primary','down'].includes($('mode').value))return
+ if(['primary','secondary','down'].includes($('mode').value))return
  s.zoom=k?clamp(s.zoom*2**(k/2),.5,8):1;update()
 }
 on('in',()=>zoom(1));on('out',()=>zoom(-1));on('scale',()=>zoom(0))
 $('mode').onchange=()=>{
  tool('');s.zoom=1
- for(const id of ['in','out','scale'])$(id).disabled=['down','primary'].includes($('mode').value)
+ for(const id of ['in','out','scale'])$(id).disabled=['down','primary','secondary'].includes($('mode').value)
  update()
 }
 $('palette').onchange=()=>{palette();render();timeline();map.draw();map.refresh()}
@@ -692,7 +694,7 @@ palette()
 if(DESKTOP)connect(loadBatch,(id,value)=>{if(loading?.id===id)$('progress').value=value},busy)
 else if(SAMPLE)demo()
 else window.addEventListener('keydown',e=>{if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='s'&&$('welcome').hidden){e.preventDefault();$('saveProject').click()}})
-const stem=()=>s.tracks.length===1?s.name.replace(/\.sl2$/i,''):'Survey'
+const stem=()=>s.tracks.length===1?s.name.replace(/\.sl[23]$/i,''):'Survey'
 const download=(bytes,type,suffix)=>save(new Blob([bytes],{type}),stem()+suffix)
 function geojson(){
  const features=contactFeatures(s)
@@ -705,7 +707,7 @@ function exportGPX(points,lines){
 on('pointGPX',()=>exportGPX(s.contacts,[]))
 function exportDialog(){
  pause()
- modal('Export','<div id="sonarExports"><h3>Corrected mosaic</h3><label>Extent<select id="area"><option value="map">Map view</option><option value="all">All visible tracks</option><option value="scan">Active waterfall</option></select></label><label>Pixel size<select id="resolution">'+[.05,.1,.2,.25,.5,1,2,5,10].map(r=>'<option value="'+r+'">'+r+' m</option>').join('')+'</select></label><p id="details"></p><button class="primary" id="tif">Save GeoTIFF</button><h3>Survey data</h3><button id="saveCsv">Active pings · CSV</button><button id="recipe">Active processing · JSON</button><p id="scope"></p></div><h3>Plotter</h3><div id="gpxOptions"><label><input type="checkbox" id="gpxPoints"> Contacts as waypoints</label><label><input type="checkbox" id="gpxSurvey"> Visible SL2 tracks</label><label><input type="checkbox" id="gpxLines"> Visible GPX tracks and routes</label></div><div class="row"><button class="primary" id="exportGPX">Save GPX</button><button id="marks">Contacts · GeoJSON</button></div>')
+ modal('Export','<div id="sonarExports"><h3>Corrected mosaic</h3><label>Extent<select id="area"><option value="map">Map view</option><option value="all">All visible tracks</option><option value="scan">Active waterfall</option></select></label><label>Pixel size<select id="resolution">'+[.05,.1,.2,.25,.5,1,2,5,10].map(r=>'<option value="'+r+'">'+r+' m</option>').join('')+'</select></label><p id="details"></p><button class="primary" id="tif">Save GeoTIFF</button><h3>Survey data</h3><button id="saveCsv">Active pings · CSV</button><button id="recipe">Active processing · JSON</button><p id="scope"></p></div><h3>Plotter</h3><div id="gpxOptions"><label><input type="checkbox" id="gpxPoints"> Contacts as waypoints</label><label><input type="checkbox" id="gpxSurvey"> Visible sonar tracks</label><label><input type="checkbox" id="gpxLines"> Visible GPX tracks and routes</label></div><div class="row"><button class="primary" id="exportGPX">Save GPX</button><button id="marks">Contacts · GeoJSON</button></div>')
  const survey=s.tracks.filter(t=>t.visible),lines=s.lines.filter(t=>t.visible)
  $('gpxPoints').checked=!!s.contacts.length
  $('gpxPoints').disabled=!s.contacts.length
@@ -716,7 +718,7 @@ function exportDialog(){
  $('marks').disabled=!s.contacts.length;on('marks',geojson)
  on('exportGPX',()=>{
   const output=$('gpxLines').checked?[...lines]:[]
-  if($('gpxSurvey').checked)for(const t of survey)output.push({name:t.name.replace(/\.sl2$/i,''),kind:'trk',parts:navigation(t,limits(t))})
+  if($('gpxSurvey').checked)for(const t of survey)output.push({name:t.name.replace(/\.sl[23]$/i,''),kind:'trk',parts:navigation(t,limits(t))})
   exportGPX($('gpxPoints').checked?s.contacts:[],output)
  })
  show('sonarExports',!!s.p)
@@ -757,7 +759,7 @@ function exportDialog(){
 on('export',exportDialog)
 on('help',()=>{
  pause()
- modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original SL2.':'Open the project with its SL2 files to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
+ modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
  if($('sample'))on('sample',()=>{$('modal').close();demo()})
 })
 function timeFilter(a,b,follow=false){

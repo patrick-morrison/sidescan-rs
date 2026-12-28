@@ -9,8 +9,11 @@ use tauri::{AppHandle, Manager};
 pub fn extension(p: &Path, ext: &str) -> bool {
     p.extension().is_some_and(|s| s.eq_ignore_ascii_case(ext))
 }
+pub fn recording(p: &Path) -> bool {
+    extension(p, "sl2") || extension(p, "sl3")
+}
 pub fn supported(p: &Path) -> bool {
-    extension(p, "sl2") || extension(p, "geojson") || extension(p, "gpx")
+    recording(p) || extension(p, "geojson") || extension(p, "gpx")
 }
 
 fn relative(base: &Path, file: &Path) -> PathBuf {
@@ -50,7 +53,7 @@ fn locate(dir: &Path, item: &Value) -> Result<PathBuf, String> {
     let src = PathBuf::from(item["source"].as_str().ok_or("Missing source")?);
     let filename = src.file_name().ok_or("Missing log filename")?;
     let matches = |p: &Path| {
-        extension(p, "sl2") && p.is_file() && fingerprint(p).is_ok_and(|v| item["identity"] == v)
+        recording(p) && p.is_file() && fingerprint(p).is_ok_and(|v| item["identity"] == v)
     };
     let mut candidates = vec![dir.join(filename)];
     if !src.is_absolute()
@@ -68,9 +71,9 @@ fn locate(dir: &Path, item: &Value) -> Result<PathBuf, String> {
     } else {
         let chosen = rfd::FileDialog::new()
             .set_title(format!("Locate {}", filename.to_string_lossy()))
-            .add_filter("Original recording", &["sl2"])
+            .add_filter("Original recording", &["sl2", "sl3"])
             .pick_file()
-            .ok_or("Project needs its original SL2 recording")?;
+            .ok_or("Project needs its original recording")?;
         if !matches(&chosen) {
             return Err("Recording does not match this project".into());
         }
@@ -127,7 +130,7 @@ fn expand(path: PathBuf, out: &mut Vec<PathBuf>) -> Result<(), String> {
             }
             expand(entry.path(), out)?
         }
-    } else if extension(&path, "sl2") || extension(&path, "gpx") {
+    } else if recording(&path) || extension(&path, "gpx") {
         out.push(path)
     }
     Ok(())
@@ -149,7 +152,7 @@ pub async fn pending_log(app: AppHandle) -> Result<Option<Value>, String> {
             if inputs.iter().any(|p|extension(p,"geojson")){return Err("Open one project at a time".into())}
             for input in inputs{expand(input,&mut files)?}
             files.sort();files.dedup();
-            if files.is_empty(){return Err("No SL2 or GPX files found".into())}
+            if files.is_empty(){return Err("No SL2, SL3 or GPX files found".into())}
         }
         let mut batch=Vec::new();
         let mut pending=std::collections::HashMap::new();
@@ -330,13 +333,13 @@ mod tests {
         assert_eq!(file, vec![source.canonicalize().unwrap()]);
         assert_eq!(view["zoom"], 2);
         assert_eq!(view["contacts"], json!([contact]));
-        let second = root.join("work/other.SL2");
+        let second = root.join("work/other.SL3");
         let mut data = recording();
         data.extend([0; 8]);
         fs::write(&second, data).unwrap();
         let mut survey = project.clone();
         survey["sidescan"] = json!({"version":2,"tracks":[
-            {"key":"a","source":"other.SL2","identity":fingerprint(&second).unwrap(),"visible":false},
+            {"key":"a","source":"other.SL3","identity":fingerprint(&second).unwrap(),"visible":false},
             {"key":"b","source":project["sidescan"]["source"],"identity":project["sidescan"]["identity"]}
         ]});
         fs::write(&path, serde_json::to_vec(&survey).unwrap()).unwrap();

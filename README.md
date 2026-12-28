@@ -1,6 +1,6 @@
 # sidescan-rs
 
-[Open the viewer](https://patrick-morrison.github.io/sidescan-rs/) and drop in Lowrance SL2 files or a survey folder. **Tracks** shows or hides each pass. Click a name to inspect its waterfall.
+[Open the viewer](https://patrick-morrison.github.io/sidescan-rs/) and drop in Lowrance SL2 or SL3 files or a survey folder. **Tracks** shows or hides each pass. Click a name to inspect its waterfall.
 
 ![Corrected sidescan and survey mosaic at Guildford](docs/survey.png)
 
@@ -10,6 +10,6 @@ Choose **Screenshot** and drag a box on either view to make a scaled PNG.
 
 ![Cropping a waterfall figure with a 5 m scale bar](docs/figure.png)
 
-**Save project** keeps tracks, coverage, contacts and settings in one GeoJSON. Keep the original SL2 files. Open them with the project in the browser or [download the desktop app](https://github.com/patrick-morrison/sidescan-rs/releases/latest) for macOS, Windows or Linux.
+**Save project** keeps tracks, coverage, contacts and settings in one GeoJSON. Keep the original recordings. Open them with the project in the browser or [download the desktop app](https://github.com/patrick-morrison/sidescan-rs/releases/latest) for macOS, Windows or Linux.
 
-Supports combined port/starboard channel 5. Positions assume a flat bed. Recordings stay local. Online basemaps request tiles for the area in view.
+Supports combined port/starboard channel 5. **3D** shows bottom picks under the boat. Gaps between lines remain empty. Positions assume a flat bed. Recordings stay local. Online basemaps request tiles for the area in view.

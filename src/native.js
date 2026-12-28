@@ -17,7 +17,7 @@ function unpack(buf,full){
    obj[key]=new ArrayType(buf,off,n);off+=obj[key].byteLength
   }
  }
- if(full)read(raw,'time frame pos range depth course speed lon lat edge strength')
+ if(full)read(raw,'time frame pos range depth course speed lon lat edge strength temperature')
  read(p,'bed turn dist along lon lat heading');read(p,'flag good usable',Uint8Array)
  if(off!==buf.byteLength)throw Error('Unexpected survey metadata length.')
  return {raw,p}

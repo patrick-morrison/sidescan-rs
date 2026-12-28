@@ -1,4 +1,4 @@
-// Lowrance SL2. All positions and geometric calculations use f64. The only
+// Lowrance SL2 and SL3. All positions and geometric calculations use f64. The only
 // retained sample data is combined sidescan. Read the auxiliary channels on demand.
 use rayon::prelude::*;
 use serde::Deserialize;
@@ -57,9 +57,10 @@ struct Ping {
     lat: f64,
     edge: f64,
     strength: f64,
+    temperature: f64,
     offset: usize,
     len: usize,
-    aux: [Echo; 2],
+    aux: [Echo; 3],
     group: usize,
 }
 pub struct Log {
@@ -105,26 +106,31 @@ impl Log {
         let meta = f.metadata().map_err(|e| e.to_string())?;
         let size = meta.len();
         if !meta.is_file() || size < 152 {
-            return Err("Choose a Lowrance SL2 recording.".into());
+            return Err("Choose a Lowrance SL2 or SL3 recording.".into());
         }
         let streaming = is_cloud(&meta);
         let mut reader = BufReader::with_capacity(if streaming { 256 << 10 } else { 2 << 20 }, &f);
         let mut published = 0;
         let mut published_at = std::time::Instant::now();
         let mut next_preview = 1 << 20;
-        let mut head = [0u8; 144];
+        let mut head = [0u8; 168];
         let mut buf = [0u8; 65536];
         reader
             .read_exact(&mut head[..8])
             .map_err(|e| e.to_string())?;
-        if head[..2] != [2, 0] {
-            return Err("Expected a Lowrance SL2 log, not an index, SLG or SL3 file.".into());
-        }
+        let sl3 = match u16::from_le_bytes([head[0], head[1]]) {
+            2 => false,
+            3 => true,
+            _ => return Err("Expected a Lowrance SL2 or SL3 log.".into()),
+        };
+        let header = if sl3 { 168 } else { 144 };
+        let prefix = if sl3 { 16 } else { 144 };
+        let at = |old, new| if sl3 { new } else { old };
         let mut pings: Vec<Ping> = Vec::with_capacity((size / 16000).min(200000) as usize);
         let mut samples = Vec::with_capacity((size / 5).min(384 << 20) as usize);
         let mut channels = BTreeMap::new();
         let mut groups = BTreeMap::new();
-        let mut aux = [Echo::default(); 2];
+        let mut aux = [Echo::default(); 3];
         let (mut pos, mut start, mut last, mut next) = (8u64, 0, 0, 0);
         let mut warning = String::new();
         while pos < size {
@@ -157,35 +163,61 @@ impl Log {
                     next_preview = pos + if pos < 8 << 20 { 2 << 20 } else { 8 << 20 };
                 }
             }
-            if pos + 144 > size {
+            if pos + prefix as u64 > size {
                 warning = "Incomplete final frame omitted.".into();
                 break;
             }
-            reader.read_exact(&mut head).map_err(|e| e.to_string())?;
-            let u = |k: usize| u16::from_le_bytes([head[k], head[k + 1]]);
-            let v = |k: usize| u32::from_le_bytes(head[k..k + 4].try_into().unwrap());
-            let fl = |k| f32::from_bits(v(k)) as f64;
-            let len = u(28) as usize;
-            let ch = u(32);
-            let n = u(34) as usize;
-            if len < 144 + n || v(0) != pos as u32 || pos + len as u64 > size {
+            reader
+                .read_exact(&mut head[..prefix])
+                .map_err(|e| e.to_string())?;
+            let short = |k: usize| u16::from_le_bytes([head[k], head[k + 1]]);
+            let len = short(at(28, 8)) as usize;
+            let ch = short(at(32, 12));
+            if len < prefix
+                || u32::from_le_bytes(head[..4].try_into().unwrap()) != pos as u32
+                || pos + len as u64 > size
+            {
                 warning = format!("Stopped at byte {pos}. Invalid or incomplete frame.");
                 break;
             }
             *channels.entry(ch).or_insert(0) += 1;
-            let range = fl(44) * FT;
-            if (ch == 0 || ch == 2) && n > 0 && range > 0. {
-                aux[(ch / 2) as usize] = Echo {
-                    pos: pos + 144,
+            // Auxiliary SL3 records can have shorter headers. Never decode
+            // their payload as a sonar frame or consume bytes of the next ping.
+            if ch > 2 && ch != 5 {
+                reader
+                    .read_exact(&mut buf[..len - prefix])
+                    .map_err(|e| e.to_string())?;
+                pos += len as u64;
+                continue;
+            }
+            if len < header {
+                warning = format!("Short sonar header at byte {pos}");
+                break;
+            }
+            reader
+                .read_exact(&mut head[prefix..header])
+                .map_err(|e| e.to_string())?;
+            let u = |k: usize| u16::from_le_bytes([head[k], head[k + 1]]);
+            let v = |k: usize| u32::from_le_bytes(head[k..k + 4].try_into().unwrap());
+            let fl = |k| f32::from_bits(v(k)) as f64;
+            let n = if sl3 { v(44) as usize } else { u(34) as usize };
+            if n > len - header {
+                warning = format!("Invalid echo length at byte {pos}");
+                break;
+            }
+            let range = fl(at(44, 24)) * FT;
+            if ch <= 2 && n > 0 && range > 0. {
+                aux[ch as usize] = Echo {
+                    pos: pos + header as u64,
                     len: n,
                     range,
                 }
             }
             if ch == 5 && n >= 32 && n % 2 == 0 && range > 0.1 && range < 2000. {
-                if (fl(40) * FT + range).abs() > 0.1 {
+                if (fl(at(40, 20)) * FT + range).abs() > 0.1 {
                     return Err("Asymmetric channel 5 range is not supported.".into());
                 }
-                let ms = v(140);
+                let ms = v(at(140, 124));
                 if pings.is_empty() {
                     start = ms
                 }
@@ -193,8 +225,8 @@ impl Log {
                     return Err(format!("Sidescan clock reset at byte {pos}."));
                 }
                 last = ms;
-                let x = v(108) as i32;
-                let y = v(112) as i32;
+                let x = v(at(108, 92)) as i32;
+                let y = v(at(112, 96)) as i32;
                 let mut lon = x as f64 / 6356752.3142 / RAD;
                 let mut lat = (y as f64 / 6356752.3142).sinh().atan() / RAD;
                 if (x == 0 && y == 0) || lon.abs() > 180. || lat.abs() >= 85. {
@@ -208,26 +240,27 @@ impl Log {
                 reader
                     .read_exact(&mut samples[offset..])
                     .map_err(|e| e.to_string())?;
-                if len > 144 + n {
+                if len > header + n {
                     reader
-                        .read_exact(&mut buf[..len - 144 - n])
+                        .read_exact(&mut buf[..len - header - n])
                         .map_err(|e| e.to_string())?;
                 }
                 pings.push(Ping {
                     pos,
-                    frame: v(36),
+                    frame: v(at(36, 16)),
                     time: (ms - start) as f64 / 1000.,
                     range,
-                    depth: fl(64) * FT,
-                    course: fl(120),
-                    speed: fl(100),
+                    depth: fl(at(64, 48)) * FT,
+                    course: fl(at(120, 104)),
+                    speed: fl(at(100, 84)),
+                    temperature: fl(at(104, 88)),
                     lon,
                     lat,
                     offset,
                     len: n,
                     group,
                     aux: aux.map(|a| {
-                        if pos + 144 - a.pos < 65536 {
+                        if pos + header as u64 - a.pos < 65536 {
                             a
                         } else {
                             Echo::default()
@@ -237,7 +270,7 @@ impl Log {
                 });
             } else {
                 reader
-                    .read_exact(&mut buf[..len - 144])
+                    .read_exact(&mut buf[..len - header])
                     .map_err(|e| e.to_string())?;
             }
             pos += len as u64;
@@ -476,14 +509,28 @@ impl Session {
     pub fn columns(&self, full: bool) -> Vec<u8> {
         let r = &self.log.pings;
         let p = &self.nav;
-        let mut out = Vec::with_capacity(1024 + r.len() * 8 * if full { 20 } else { 9 });
+        let mut out = Vec::with_capacity(1024 + r.len() * 8 * if full { 21 } else { 9 });
         let header=serde_json::json!({"n":r.len(),"mx":self.mx,"my":self.my,"channels":self.log.channels,"warn":self.log.warning}).to_string();
         out.extend_from_slice(&(header.len() as u32).to_le_bytes());
         out.extend_from_slice(header.as_bytes());
         out.resize(out.len().next_multiple_of(8), 0);
         macro_rules! column {($list:expr,$($field:ident),*)=>{$(for v in $list{out.extend_from_slice(&(v.$field as f64).to_le_bytes());})*}}
         if full {
-            column!(r, time, frame, pos, range, depth, course, speed, lon, lat, edge, strength);
+            column!(
+                r,
+                time,
+                frame,
+                pos,
+                range,
+                depth,
+                course,
+                speed,
+                lon,
+                lat,
+                edge,
+                strength,
+                temperature
+            );
         }
         column!(p, bed, turn, dist, along, lon, lat, heading);
         for v in p {
@@ -559,7 +606,12 @@ impl Session {
         }
         let mut data = vec![0; w * h];
         let flat = g.mode == "flat";
-        let aux = g.mode == "primary" || g.mode == "down";
+        let aux = match g.mode.as_str() {
+            "primary" => Some(0),
+            "secondary" => Some(1),
+            "down" => Some(2),
+            _ => None,
+        };
         data.par_chunks_mut(w * 16)
             .enumerate()
             .try_for_each(|(block, chunk)| -> Result<()> {
@@ -584,8 +636,8 @@ impl Session {
                         continue;
                     }
                     let line = &mut chunk[y * w..(y + 1) * w];
-                    if aux {
-                        let a = self.log.pings[i].aux[(g.mode == "down") as usize];
+                    if let Some(channel) = aux {
+                        let a = self.log.pings[i].aux[channel];
                         if a.len == 0 {
                             continue;
                         }
@@ -904,7 +956,7 @@ mod tests {
         };
         let m = check("map", &pixels);
         scan.rows = serde_json::from_value(params["rows"].clone()).unwrap();
-        for mode in ["flat", "raw", "down", "primary"] {
+        for mode in ["flat", "raw", "down", "primary", "secondary"] {
             scan.mode = mode.into();
             assert_eq!(check(mode, &s.scan(&o, &scan).unwrap()).0, 0);
         }

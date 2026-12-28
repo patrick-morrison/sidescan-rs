@@ -90,3 +90,34 @@ test('survey averages visible observations, retaining each track time filter',as
  assert.deepEqual(windows,[[0,1],[1,2],[2,3]])
  assert.deepEqual([...result.bytes],[0,30,55])
 })
+
+test('SL3 skips short auxiliary records and reads the combined and secondary echoes',async()=>{
+ const header=Buffer.from([3,0,2,0,128,12,1,0]),parts=[header]
+ let pos=8
+ function add(ch,len,n){
+  const b=Buffer.alloc(len)
+  b.writeUInt32LE(pos);b.writeUInt16LE(len,8);b.writeUInt16LE(ch,12)
+  b.writeUInt32LE(n,44)
+  pos+=len;parts.push(b)
+  return b
+ }
+ for(let i=0;i<3;i++){
+  add(7,156,28)
+  for(const ch of [0,1,2,5]){
+   const b=add(ch,568,400)
+   b.writeUInt32LE(10+i,16);b.writeFloatLE(ch===5?-100:0,20);b.writeFloatLE(100,24)
+   b.writeFloatLE(20,48);b.writeFloatLE(4,84);b.writeFloatLE(22,88)
+   b.writeInt32LE(100000,92);b.writeInt32LE(-100000,96)
+   b.writeUInt32LE(900+i*120,124);b.fill(55+ch,168)
+  }
+ }
+ const s=await decode(new Blob(parts)),r=s.raw
+ assert.equal(r.format,3);assert.equal(r.n,3);assert.equal(r.time[2],.24)
+ assert.equal(r.range[0],100*feet);assert.equal(r.depth[0],20*feet)
+ assert.equal(r.frame[1],11);assert.equal(r.temperature[1],22)
+ assert.equal(s.secondary[1].a[1],56);assert.equal(s.data[0][0],60)
+ assert.equal(r.warn,'')
+ parts.at(-1).writeUInt32LE(0xffffffff,44)
+ const truncated=await decode(new Blob(parts))
+ assert.equal(truncated.raw.n,2);assert.match(truncated.raw.warn,/Invalid echo length/)
+})

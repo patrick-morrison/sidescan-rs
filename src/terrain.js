@@ -42,11 +42,14 @@ export function relief({bbox:[a,b,c,d],w,h},enabled,transparent=false){
  ctx.putImageData(img,0,0)
  return {canvas,z,n}
 }
-let renderer,controls,scene,camera,mesh
+let renderer,controls,scene,camera,mesh,marker,project
 export function resetTerrain(){
- if(mesh){mesh.geometry.dispose();mesh.material.map.dispose();mesh.material.dispose();scene.remove(mesh);mesh=null}
+ if(mesh){
+  mesh.traverse(item=>{item.geometry?.dispose();item.material?.map?.dispose();item.material?.dispose()})
+  scene.remove(mesh);mesh=null;marker=null;project=null
+ }
 }
-export function draw3D(el,canvas,z,w,h,exag,reset){
+function prepareScene(el){
  if(!renderer){
   renderer=new T.WebGLRenderer({antialias:true,alpha:true})
   renderer.setPixelRatio(Math.min(2,devicePixelRatio))
@@ -62,6 +65,9 @@ export function draw3D(el,canvas,z,w,h,exag,reset){
  renderer.setSize(el.clientWidth,el.clientHeight,false)
  camera.aspect=el.clientWidth/el.clientHeight;camera.updateProjectionMatrix()
  resetTerrain()
+}
+export function draw3D(el,canvas,z,w,h,exag,reset){
+ prepareScene(el)
  const nx=Math.min(400,canvas.width-1),ny=Math.min(400,canvas.height-1)
  const geom=new T.PlaneGeometry(w,h,nx,ny);geom.rotateX(-Math.PI/2)
  const pos=geom.attributes.position,indices=[]
@@ -86,5 +92,62 @@ export function draw3D(el,canvas,z,w,h,exag,reset){
   camera.position.set(-f*.19,f*.75,f*.78);controls.target.set(0,0,0)
   controls.update()
  }
+ renderer.render(scene,camera)
+}
+
+// Each point is an along-track bottom pick. Do not turn backscatter into
+// height or triangulate across unsounded water between passes.
+export function drawSoundings(el,s,limits,[a,b,c,d],exag,reset){
+ const {mx,my}=s.p,midX=(a+c)/2,midY=(b+d)/2
+ const w=(c-a)*mx,h=(d-b)*my
+ const positions=[],depths=[]
+ for(const t of s.tracks){
+  if(!t.visible)continue
+  const {p}=t,[lo,hi]=limits(t)
+  for(let i=lo;i<=hi;i++){
+   const x=p.lon[i],y=p.lat[i],depth=p.bed[i]
+   if(!p.good[i]||!depth||x<a||x>c||y<b||y>d)continue
+   positions.push((x-midX)*mx,-depth,(midY-y)*my)
+   depths.push(depth)
+  }
+ }
+ if(!depths.length)return null
+ depths.sort((x,y)=>x-y)
+ const low=depths[0],high=depths.at(-1),mid=depths[depths.length>>1]
+ const colours=[],palette=['#ffd071','#7ff1c2','#35c8e5','#768aff'].map(c=>new T.Color(c))
+ const colour=new T.Color()
+ for(let i=1;i<positions.length;i+=3){
+  const v=(-positions[i]-low)/Math.max(.01,high-low)*3,j=Math.min(2,Math.floor(v))
+  colour.lerpColors(palette[j],palette[j+1],v-j)
+  colours.push(colour.r,colour.g,colour.b)
+  positions[i]=(mid+positions[i])*exag
+ }
+ prepareScene(el)
+ mesh=new T.Group()
+ const geom=new T.BufferGeometry()
+ geom.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geom.setAttribute('color',new T.Float32BufferAttribute(colours,3))
+ const points=new T.Points(geom,new T.PointsMaterial({vertexColors:true,size:2.6,sizeAttenuation:false}))
+ mesh.add(points)
+ const grid=new T.GridHelper(Math.max(w,h),12,0x2d4758,0x1e3442)
+ grid.position.y=(mid-high)*exag-Math.min(w,h)*.035
+ mesh.add(grid)
+ marker=new T.Points(new T.BufferGeometry().setFromPoints([new T.Vector3()]),
+  new T.PointsMaterial({color:0xffffff,size:7,sizeAttenuation:false,depthTest:false}))
+ marker.renderOrder=2;mesh.add(marker);scene.add(mesh)
+ project=(t,i)=>[(t.p.lon[i]-midX)*mx,(mid-t.p.bed[i])*exag,(midY-t.p.lat[i])*my]
+ if(reset){
+  const f=Math.max(.1,w/camera.aspect,h,(high-low)*exag)*1.27
+  camera.far=Math.max(50000,f*6);camera.updateProjectionMatrix()
+  camera.position.set(-f*.16,f*.78,f*.88)
+  controls.target.set(0,0,0);controls.update()
+ }
+ moveMarker(s.current)
+ return low.toFixed(1)+'–'+high.toFixed(1)+' m'
+}
+export function moveMarker(t){
+ if(!marker)return
+ marker.visible=!!(t?.visible&&t.p.good[t.i]&&t.p.bed[t.i])
+ if(marker.visible)marker.position.set(...project(t,t.i))
  renderer.render(scene,camera)
 }

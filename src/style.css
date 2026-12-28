@@ -253,3 +253,6 @@ body.gpxOnly main{grid-template-columns:1fr;grid-template-rows:1fr}
 body.gpxOnly #chart{display:flex;min-height:350px}
 @media(max-width:1050px){header button{padding:0 5px}header .file{padding-left:0;margin-left:0}header .file #badge{display:none}}
 @media(max-width:760px){#trackPanel{right:2vw}header button{padding:0 4px}header{overflow:auto}#welcome h2{font-size:15px}}
+
+@container(max-width:430px){#temperature{display:none}}
+#source.soundings::before{content:'';display:inline-block;width:58px;height:6px;border-radius:3px;background:linear-gradient(90deg,#ffd071,#7ff1c2,#35c8e5,#768aff);margin-right:6px}

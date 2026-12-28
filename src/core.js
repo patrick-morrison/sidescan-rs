@@ -1,4 +1,4 @@
-// SL2, little endian. Keep the combined returns byte-for-byte. Aux channels
+// SL2 and SL3, little endian. Keep the combined returns byte-for-byte. Aux channels
 // are only decimated for the echogram, never used for mosaic intensity.
 export const rad=Math.PI/180, feet=.3048, R=6356752.3142
 export const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
@@ -19,38 +19,46 @@ function echo(data,range,position){
 }
 export async function decode(file,progress=()=>{}){
  const header=new DataView(await file.slice(0,8).arrayBuffer())
- if(header.byteLength!==8||header.getUint16(0,true)!==2)throw Error('Choose a Lowrance SL2 recording, not an index, SLG or SL3 file.')
- const data=[],down=[],primary=[],channels={},raw={}
- const fields=['time','frame','pos','range','depth','course','speed','lon','lat','edge','strength']
+ const format=header.byteLength===8?header.getUint16(0,true):0
+ if(format!==2&&format!==3)throw Error('Choose a Lowrance SL2 or SL3 recording.')
+ const sl3=format===3,head=sl3?168:144,prefix=sl3?16:144
+ // SL3 carries extra record types with shorter headers. Walk by frame
+ // length and only interpret the common sonar record types as echoes.
+ const data=[],down=[],primary=[],secondary=[],channels={},raw={format}
+ const fields=['time','frame','pos','range','depth','course','speed','lon','lat','edge','strength','temperature']
  for(const k of fields)raw[k]=[]
  let position=8,aux={},warn='',start,epoch,previous=-1
  outer:while(position<file.size){
   const buf=await file.slice(position,position+8388608).arrayBuffer()
   const v=new DataView(buf),b=new Uint8Array(buf)
   let j=0
-  while(j+144<=b.length){
+  while(j+prefix<=b.length){
    const u=k=>v.getUint16(j+k,true),int=k=>v.getUint32(j+k,true),float=k=>v.getFloat32(j+k,true)
-   const size=u(28),ch=u(32),n=u(34),pos=position+j
-   if(size<144||n>size-144||int(0)!==(pos>>>0)){
+   const size=u(sl3?8:28),ch=u(sl3?12:32),pos=position+j
+   if(size<prefix||int(0)!==(pos>>>0)){
     warn='Invalid frame at byte '+pos+' · only the valid prefix was read.';break outer
    }
    if(j+size>b.length)break
    channels[ch]=(channels[ch]||0)+1
-   const block=b.subarray(j+144,j+144+n),range=float(44)*feet
-   if((ch===0||ch===2)&&n>0&&range>0)aux[ch]=echo(block,range,pos)
+   if(ch>2&&ch!==5){j+=size;continue}
+   if(size<head){warn='Short sonar header at byte '+pos;break outer}
+   const n=sl3?int(44):u(34)
+   if(n>size-head){warn='Invalid echo length at byte '+pos;break outer}
+   const block=b.subarray(j+head,j+head+n),range=float(sl3?24:44)*feet
+   if(ch<=2&&n>0&&range>0)aux[ch]=echo(block,range,pos)
    if(ch===5&&n>=32&&n%2===0&&range>.1&&range<2000){
-    if(Math.abs(float(40)*feet+range)>.1)throw Error('This combined channel does not use a symmetric port/starboard range.')
-    const x=v.getInt32(j+108,true),y=v.getInt32(j+112,true)
+    if(Math.abs(float(sl3?20:40)*feet+range)>.1)throw Error('This combined channel does not use a symmetric port/starboard range.')
+    const x=v.getInt32(j+(sl3?92:108),true),y=v.getInt32(j+(sl3?96:112),true)
     const lon=x/R/rad,lat=Math.atan(Math.sinh(y/R))/rad,fix=(x||y)&&Math.abs(lon)<=180&&Math.abs(lat)<85
-    const ms=int(140)
-    if(start===undefined){start=ms;epoch=int(60)}
+    const ms=int(sl3?124:140)
+    if(start===undefined){start=ms;epoch=int(sl3?40:60)}
     if(ms<previous)throw Error('Sidescan clock reset at byte '+pos+'. Split this log before processing.')
     previous=ms
     const [edge,strength]=pick(block,range)
-    const row=[(ms-start)/1000,int(36),pos,range,float(64)*feet,float(120),float(100),fix?lon:NaN,fix?lat:NaN,edge,strength]
+    const row=[(ms-start)/1000,int(sl3?16:36),pos,range,float(sl3?48:64)*feet,float(sl3?104:120),float(sl3?84:100),fix?lon:NaN,fix?lat:NaN,edge,strength,float(sl3?88:104)]
     fields.forEach((k,m)=>raw[k].push(row[m]))
     data.push(block.slice())
-    for(const [c,list] of [[0,primary],[2,down]])list.push(aux[c]&&pos-aux[c].position<65536?aux[c]:null)
+    for(const [c,list] of [[0,primary],[1,secondary],[2,down]])list.push(aux[c]&&pos-aux[c].position<65536?aux[c]:null)
    }
    j+=size
   }
@@ -60,7 +68,7 @@ export async function decode(file,progress=()=>{}){
  if(!data.length)throw Error(warn||'No combined port/starboard sidescan (channel 5) found in this log.')
  for(const k of fields)raw[k]=Float64Array.from(raw[k])
  Object.assign(raw,{n:data.length,start,epoch,channels,warn,bytes:file.size})
- return {raw,data,down,primary}
+ return {raw,data,down,primary,secondary}
 }
 // Detect a sustained increase shared by both sides. Reject weak and
 // inconsistent picks later, using neighbouring pings.
@@ -183,7 +191,7 @@ function intensity(s,o,i,sgn,slant,f){
  return clamp(116+(v-80)*o.contrast*.033+o.gain*2,1,255)
 }
 export function waterfall(s,o,{w,h,rows,range,mode,centre=0}){
- const {raw:r,p}=s,bytes=new Uint8Array(w*h),aux=mode==='primary'||mode==='down',flat=mode==='flat'
+ const {raw:r,p}=s,bytes=new Uint8Array(w*h),aux=['primary','secondary','down'].includes(mode),flat=mode==='flat'
  for(let y=0;y<h;y++){
   const i=rows[y]
   if(i<0||i>=r.n)continue
@@ -299,9 +307,9 @@ export function tiff({bbox,w,h},pixels){
 }
 export const flags=['missing','logged','median','detected','manual']
 export function csv({raw:r,p},lo=0,hi=r.n-1){
- const rows=['frame,byte_offset,elapsed_s,raw_lon,raw_lat,lon,lat,logged_m,bottom_m,source,edge_m,edge_strength,range_m,speed_kn,course_deg,bearing_deg,turn_deg_s,eligible']
+ const rows=['frame,byte_offset,elapsed_s,raw_lon,raw_lat,lon,lat,logged_m,bottom_m,source,edge_m,edge_strength,range_m,speed_kn,course_deg,bearing_deg,turn_deg_s,eligible,water_temperature_c']
  const f=(x,n=3)=>Number.isFinite(x)?x.toFixed(n):''
- for(let i=lo;i<=hi;i++)rows.push([r.frame[i],r.pos[i],f(r.time[i]),f(r.lon[i],8),f(r.lat[i],8),f(p.lon[i],8),f(p.lat[i],8),f(r.depth[i]),f(p.bed[i]||NaN),flags[p.flag[i]],f(r.edge[i]),f(r.strength[i]),f(r.range[i]),f(r.speed[i]),f(r.course[i]/rad),f((p.heading[i]/rad+360)%360),f(p.turn[i]),p.usable[i]].join(','))
+ for(let i=lo;i<=hi;i++)rows.push([r.frame[i],r.pos[i],f(r.time[i]),f(r.lon[i],8),f(r.lat[i],8),f(p.lon[i],8),f(p.lat[i],8),f(r.depth[i]),f(p.bed[i]||NaN),flags[p.flag[i]],f(r.edge[i]),f(r.strength[i]),f(r.range[i]),f(r.speed[i]),f(r.course[i]/rad),f((p.heading[i]/rad+360)%360),f(p.turn[i]),p.usable[i],f(r.temperature[i],2)].join(','))
  return rows.join('\n')+'\n'
 }
 

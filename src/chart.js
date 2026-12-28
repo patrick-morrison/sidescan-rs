@@ -2,21 +2,21 @@ import {limits,extent as surveyBounds} from './survey.js'
 import {imagery} from './imagery.js'
 import {theme,$,active,show,text,on,toast,context,paint} from './ui.js'
 import {units,point,span,clamp} from './core.js'
-import {relief,loadTerrain,draw3D} from './terrain.js'
+import {relief,loadTerrain,draw3D,drawSoundings,moveMarker} from './terrain.js'
 const dem=DEM?loadTerrain(DEM):Promise.resolve()
 const gold='#ffba56'
 export function chart(s,job,seek,actions){
  let background
- show('three',!!DEM)
+ show('three',false)
  showDemLayer()
  function showDemLayer(){$('showDem').parentElement.hidden=!DEM}
  let drawFrame,baseLayer,baseKey,map,follow=true,three=false,extent,patch,revision=0,timer,hover,reset=true,rendering=false,pending=false
  const chart=$('map'),view=$('mapView')
  const size=()=>[view.clientWidth,view.clientHeight]
  function following(b){active('follow',b);follow=b}
- function fit(){
+ function fit(sonarOnly=false){
   if(!map)return
-  const box=surveyBounds(s,true)
+  const box=sonarOnly&&surveyBounds(s)||surveyBounds(s,true)
   if(!box)return
   following(false)
   map.fitBounds(box,{padding:38,duration:0,maxZoom:18})
@@ -64,7 +64,7 @@ export function chart(s,job,seek,actions){
   map.resize();following(true)
   if(Number.isFinite(v?.zoom)&&Array.isArray(v.center)&&v.center.length===2&&v.center.every(Number.isFinite)&&Math.abs(v.center[0])<=180&&Math.abs(v.center[1])<=85){
    following(!!v.follow);map.jumpTo({center:v.center,zoom:clamp(v.zoom,1,22)})
-   if(v.three&&DEM)set3d(true)
+   if(v.three&&s.p)set3d(true)
   }else if(!s.p){fit();return
   }else if(!s.p.good[s.i]){
    const i=s.p.good.findIndex(Boolean)
@@ -84,6 +84,7 @@ export function chart(s,job,seek,actions){
  }
  async function refresh(){
   clearTimeout(timer);timer=null
+  show('three',!!s.p)
   if(!map||!view.clientWidth||!view.clientHeight)return
   if(rendering){pending=true;return}
   rendering=true
@@ -92,7 +93,7 @@ export function chart(s,job,seek,actions){
   const w=Math.round(cw*q),h=Math.round(ch*q)
   const options={bbox,w,h}
   try{
-   const enabled=$('showMosaic').checked&&s.tracks.some(t=>t.visible)
+   const enabled=(!three||!!DEM)&&$('showMosaic').checked&&s.tracks.some(t=>t.visible)
    const r=enabled?await job('map',options):{}
    await dem
    if(v!==revision)return
@@ -118,15 +119,21 @@ export function chart(s,job,seek,actions){
  }
  function renderTerrain(){
   if(!patch)return
-  if(!patch.n){
-   set3d(false);toast('3D needs Swan River multibeam coverage. Enable the layer and pan to the survey area.');return
-  }
   const [a,b,c,d]=patch.bbox
-  draw3D($('terrain'),patch.canvas,patch.z,(c-a)*s.p.mx,(d-b)*s.p.my,+$('height').value,reset)
+  if(!s.p){set3d(false);return}
+  $('source').classList.toggle('soundings',!patch.n)
+  if(patch.n){
+   draw3D($('terrain'),patch.canvas,patch.z,(c-a)*s.p.mx,(d-b)*s.p.my,+$('height').value,reset)
+  }else{
+   const result=drawSoundings($('terrain'),s,limits,patch.bbox,+$('height').value,reset)
+   if(!result){set3d(false);toast('No depth soundings in view. Fit the survey or check track visibility.');return}
+   text('source','Along-track depth · '+result)
+   text('notice','')
+  }
   reset=false
  }
  function set3d(b){
-  three=b;reset=true
+  three=b;reset=true;if(!b)$('source').classList.remove('soundings')
   active('three',b);active('two',!b);show('terrain',b);show('nav',!b);show('exag',b)
   $('overlay').style.visibility=b?'hidden':'visible'
   $('terrain').style.background='#0e1820'
@@ -206,7 +213,7 @@ export function chart(s,job,seek,actions){
   ctx.textAlign='left';ctx.fillText(scale>=1000?scale/1000+' km':scale+' m',15,h-28)
   ctx.strokeStyle='white';ctx.lineWidth=1.6;ctx.beginPath();ctx.moveTo(16,h-19);ctx.lineTo(16,h-14);ctx.lineTo(16+scale/mpp,h-14);ctx.lineTo(16+scale/mpp,h-19);ctx.stroke()
  }
- on('fit',fit);on('two',()=>set3d(false));on('three',()=>set3d(true))
+ on('fit',()=>{if(three)set3d(false);fit(true)});on('two',()=>set3d(false));on('three',()=>set3d(true))
  on('follow',()=>{following(!follow);if(follow)centre(true)})
  on('closer',()=>map.zoomIn());on('farther',()=>map.zoomOut())
  on('layers',()=>{show('timePanel',false);show('layerList',$('layerList').hidden)})
@@ -235,6 +242,7 @@ export function chart(s,job,seek,actions){
    following(false);if(three)set3d(false)
    map.jumpTo({center:xy,zoom:Math.max(16,map.getZoom())})
   },snapshot:()=>map?{base:$('basemap').value,center:map.getCenter().toArray(),zoom:map.getZoom(),follow,three}:null,hover(xy){hover=xy;draw()},update(){
+  if(three)moveMarker(s.current)
   if(follow&&!three)centre();draw()
   if($('onlyView').checked){if(!timer)timer=setTimeout(refresh,120)}
  }}

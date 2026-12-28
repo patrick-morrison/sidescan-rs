@@ -3,18 +3,18 @@
 <title>SL2 viewer</title><style>/*STYLES*/</style></head>
 <body class="starting">
 <div id="welcome"><div>
- <h2>Drop SL2 files or a survey folder</h2>
+ <h2>Drop SL2 or SL3 files or a survey folder</h2>
  <div class="row"><button id="browseLog" class="primary">Open files…</button><button id="browseFolder">Folder…</button></div>
- <small>SL2 · GPX · GeoJSON project</small>
+ <small>SL2 · SL3 · GPX · GeoJSON project</small>
  <!--DOWNLOAD-->
 </div></div>
 <header>
  <div class="file"><span id="badge">EXCERPT</span><b id="name">Sidescan workspace</b></div>
  <span class="spacer"></span>
- <input id="file" type="file" accept=".sl2,.gpx,.geojson" multiple hidden>
+ <input id="file" type="file" accept=".sl2,.sl3,.gpx,.geojson" multiple hidden>
  <input id="folder" type="file" webkitdirectory multiple hidden>
  <input id="gpxInput" type="file" accept=".gpx" multiple hidden>
- <button id="open" data-icon="open" title="Add SL2 or GPX files, or open a project">Open</button>
+ <button id="open" data-icon="open" title="Add SL2, SL3 or GPX files, or open a project">Open</button>
  <button id="tracks" class="plain" title="Survey files and visibility">Tracks <em id="trackCount">0</em></button>
  <button id="saveProject" title="Save GeoJSON project (⌘S / Ctrl+S)" hidden disabled>Save</button>
   <button class="plain" data-icon="pin" id="mark" title="Mark a contact in either view">Mark</button>
@@ -27,7 +27,7 @@
 <section id="sonar">
  <div class="bar">
   <h2 data-icon="waves">Sonar</h2>
-  <select id="mode" aria-label="Sonar channel"><option value="flat">Corrected</option><option value="raw">Raw sidescan</option><option value="down">DownScan</option><option value="primary">Primary</option></select>
+  <select id="mode" aria-label="Sonar channel"><option value="flat">Corrected</option><option value="raw">Raw sidescan</option><option value="down">DownScan</option><option value="primary">Primary</option><option value="secondary">Secondary</option></select>
   <span class="spacer"></span>
   <button class="plain" data-icon="tune" id="tune" title="Processing settings">Process</button>
   <button class="square" data-icon="expand" id="fullScan" title="Expand sonar"></button>
@@ -50,7 +50,7 @@
 <section id="chart">
  <div class="bar">
   <h2 data-icon="map">Survey</h2>
-  <div class="switch"><button id="two" class="active">Map</button><button id="three" data-icon="cube">3D</button></div>
+  <div class="switch"><button id="two" class="active">Map</button><button id="three" title="Explore depth soundings" data-icon="cube">3D</button></div>
   <span class="spacer"></span>
   <button class="plain" id="period" title="Filter track and mosaic by elapsed time">Time</button>
   <button class="square" data-icon="layers" id="layers" title="Map layers"></button>
@@ -64,7 +64,7 @@
    <button data-icon="fit" id="fit" title="Fit entire survey"></button>
    <button data-icon="focus" id="follow" class="active" title="Follow current ping"></button>
   </div>
-  <label id="exag" hidden>Vertical <input type="range" id="height" min="1" max="15" value="4"><span id="factor">4×</span></label>
+  <label id="exag" hidden>Vertical <input type="range" id="height" min="1" max="60" value="4"><span id="factor">4×</span></label>
   <div id="source"></div><div id="credit" hidden></div><div id="notice"></div>
   <div id="timePanel" class="popover" hidden>
    <div class="row"><b>Mosaic time</b><span class="spacer"></span><button id="allTime">Reset</button></div>
@@ -82,7 +82,7 @@
    <label>Opacity <input type="range" id="alpha" min="0" max="100" value="94"></label>
   </div>
  </div>
- <div class="bar base metrics"><span id="coords">—</span><span class="spacer"></span><span id="speed"></span><span id="hdg"></span></div>
+ <div class="bar base metrics"><span id="coords">—</span><span class="spacer"></span><span id="temperature" title="Water temperature"></span><span id="speed"></span><span id="hdg"></span></div>
 </section>
 <div id="raise" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0"></div>
 <section id="timeline">
@@ -105,7 +105,7 @@
  <div class="bar base"><button id="geo">GeoJSON</button><button id="table">CSV</button><button id="pointGPX">GPX</button></div>
 </section></div>
 <button id="readout" title="Clear measurement" hidden></button>
-<footer><span id="summary">Drag a Lowrance SL2 recording anywhere to open it.</span><span class="spacer"></span><button id="help" class="plain" data-icon="help">Guide</button></footer>
+<footer><span id="summary">Drag a Lowrance SL2 or SL3 recording anywhere to open it.</span><span class="spacer"></span><button id="help" class="plain" data-icon="help">Guide</button></footer>
 <div id="trackPanel" class="popover" hidden>
  <div class="row"><b>Tracks</b><span class="spacer"></span><button id="allTracks">Show all</button><button id="onlyTrack">Solo</button></div>
  <div id="trackRows"></div>

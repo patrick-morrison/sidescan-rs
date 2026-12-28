@@ -7,7 +7,7 @@
 <key>CFBundleDisplayName</key><string>SL2 Viewer</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleIconFile</key><string>icon.icns</string>
-<key>CFBundleShortVersionString</key><string>0.2.1</string>
+<key>CFBundleShortVersionString</key><string>0.3.0</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>14.0</string>
 <key>NSHighResolutionCapable</key><true/>
@@ -18,6 +18,12 @@
 <key>LSItemContentTypes</key><array><string>au.patrickmorrison.lowrance-sl2</string></array>
 <key>CFBundleTypeExtensions</key><array><string>sl2</string></array>
 </dict><dict>
+<key>CFBundleTypeName</key><string>Lowrance SL3 recording</string>
+<key>CFBundleTypeRole</key><string>Viewer</string>
+<key>LSHandlerRank</key><string>Alternate</string>
+<key>LSItemContentTypes</key><array><string>au.patrickmorrison.lowrance-sl3</string></array>
+<key>CFBundleTypeExtensions</key><array><string>sl3</string></array>
+</dict><dict>
 <key>CFBundleTypeName</key><string>Sidescan project</string>
 <key>CFBundleTypeRole</key><string>Editor</string>
 <key>LSHandlerRank</key><string>Alternate</string>
@@ -27,5 +33,9 @@
 <key>UTTypeIdentifier</key><string>au.patrickmorrison.lowrance-sl2</string>
 <key>UTTypeConformsTo</key><array><string>public.data</string></array>
 <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>sl2</string></array></dict>
+</dict><dict>
+<key>UTTypeIdentifier</key><string>au.patrickmorrison.lowrance-sl3</string>
+<key>UTTypeConformsTo</key><array><string>public.data</string></array>
+<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>sl3</string></array></dict>
 </dict></array>
 </dict></plist>

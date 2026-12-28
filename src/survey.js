@@ -95,7 +95,7 @@ export async function dropped(dt){
  async function walk(entry,folder){
   if(entry.name.startsWith('.'))return
   if(entry.isFile){
-   if(/\.(sl2|gpx)$/i.test(entry.name)||!folder&&/\.geojson$/i.test(entry.name))out.push(await new Promise((r,j)=>entry.file(r,j)))
+   if(/\.(sl[23]|gpx)$/i.test(entry.name)||!folder&&/\.geojson$/i.test(entry.name))out.push(await new Promise((r,j)=>entry.file(r,j)))
    return
   }
   const reader=entry.createReader()

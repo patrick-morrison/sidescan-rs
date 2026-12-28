@@ -5,7 +5,7 @@ dist/
 src-tauri/web/
 src-tauri/gen/
 src-tauri/target/
-*.[sS][lL]2
+*.[sS][lL][23]
 *.idx
 *.tif
 *.geojson

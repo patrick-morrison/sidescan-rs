@@ -54,7 +54,10 @@ async fn pick_log(app: AppHandle, kind: String) -> Result<(), String> {
             "folder" => dlg.pick_folder().map(|p| vec![p]),
             "gpx" => dlg.add_filter("GPX", &["gpx"]).pick_files(),
             _ => dlg
-                .add_filter("Recordings, GPX or project", &["sl2", "gpx", "geojson"])
+                .add_filter(
+                    "Recordings, GPX or project",
+                    &["sl2", "sl3", "gpx", "geojson"],
+                )
                 .pick_files(),
         }
     })
@@ -122,7 +125,7 @@ async fn read_log(app: AppHandle, id: u64, ticket: u64, o: Settings) -> Result<R
         }
         store.source.lock().unwrap().insert(id, path);
         store.active.lock().unwrap().insert(id, s);
-        eprintln!("SL2 read + processing + UI packet {:?}", start.elapsed());
+        eprintln!("Sonar read + processing + UI packet {:?}", start.elapsed());
         Ok(Response::new(bytes))
     })
     .await
@@ -192,10 +195,7 @@ async fn save_file(request: Request<'_>) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let file = rfd::FileDialog::new().set_file_name(name).save_file();
         if let Some(path) = file {
-            if path
-                .extension()
-                .is_some_and(|e| e.eq_ignore_ascii_case("sl2"))
-            {
+            if project::recording(&path) {
                 return Err("Choose an export filename, not a recording.".into());
             }
             std::fs::write(path, out).map_err(|e| e.to_string())?;
