@@ -222,7 +222,7 @@ export function chart(s,job,seek,actions){
   if(pin)actions.reticle(ctx,X(pin.xy[0]),Y(pin.xy[1]))
   if(s.a){
    const pos=m=>[X(m.xy[0]),Y(m.xy[1])]
-   actions.ruler(ctx,pos(s.a),s.target?pos(s.target):null)
+   actions.ruler(ctx,pos(s.a),s.target?pos(s.target):null,w,h)
   }
   if(capture)return
   ctx.fillStyle='#edf8ff';ctx.shadowColor='#071119';ctx.shadowBlur=4;ctx.textAlign='center';ctx.font='bold 12px system-ui'

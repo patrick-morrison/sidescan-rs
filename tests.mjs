@@ -244,3 +244,18 @@ test('eastbound passes put forward returns east, starboard south and port north'
  assert.equal(lookAngle(t,hit),180)
  assert.equal(lookAngle(t,{i:0,g:-8}),0)
 })
+
+import {rulerLabel} from './src/ruler.js'
+test('measurement follows the line in either direction, clear of endpoints and panel controls',()=>{
+ const label=(a,b,map=false)=>rulerLabel(a,b,500,400,90,26,map)
+ assert.deepEqual(label([100,160],[300,160]),[200,137])
+ assert.deepEqual(label([300,160],[100,160]),[200,137])
+ assert.deepEqual(label([100,110],[100,250]),[155,180])
+ for(let x=240;x<=260;x++)assert.ok(label([100,110],[x,220])[1]<165)
+ assert.ok(label([100,50],[300,50])[1]>50)
+ assert.ok(label([480,60],[480,140],true)[0]+45<=500-54)
+ assert.deepEqual(label([-200,200],[200,200]),[100,177])
+ assert.equal(label([20,490],[90,450]),null)
+ assert.equal(label([200,-90],[200,27]),null)
+ assert.deepEqual(label([200,220],[200,220]),[200,197])
+})

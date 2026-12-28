@@ -230,7 +230,12 @@ main{min-width:0}
 #controls button,#controls select{font-size:12px;height:28px}
 #controls .row{gap:4px}
 #controls .row select{min-width:0}
-#readout{position:absolute;z-index:4;bottom:34px;left:50%;transform:translateX(-50%);background:#16232a;color:white;font:13px var(--mono);border:0;box-shadow:0 1px 6px #0002}
+.rulerLabel{position:absolute;transform:translate(-50%,-50%);height:26px;padding:0 8px;border:1px solid #ffffff42;border-radius:6px;background:#101b24f2;color:white;font:600 12px var(--mono);box-shadow:0 1px 5px #0003;pointer-events:none}
+.rulerLabel:disabled{opacity:1}
+.rulerLabel.fixed{pointer-events:auto}
+.rulerLabel.fixed::after{content:'×';color:#dbe3eb;font:15px system-ui}
+.rulerLabel.fixed:hover{background:#243846;color:white}
+#mapView:has(#terrain:not([hidden])) .rulerLabel{display:none}
 .measuring #map canvas,#mapCrop{cursor:crosshair}
 #mapCrop{position:absolute;inset:0;touch-action:none;z-index:2}
 #mapBox{position:absolute;border:1.5px solid white;box-shadow:0 0 0 200vw #0308117d;pointer-events:none}

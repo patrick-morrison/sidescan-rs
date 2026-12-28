@@ -34,6 +34,7 @@
  </div>
  <div class="viewport" id="scanView">
   <canvas id="scan"></canvas><canvas id="hud"></canvas>
+  <button class="rulerLabel" id="readout" title="Clear measurement" hidden></button>
   <div id="passes" role="group" aria-label="Contact passes" hidden>
    <button id="prevPass" data-icon="left" aria-label="Previous pass" title="Previous pass"></button>
    <span aria-live="polite"><b id="passCount"></b><span id="passHeading"></span></span>
@@ -64,6 +65,7 @@
  </div>
  <div class="viewport" id="mapView">
   <div id="map"></div><canvas id="overlay"></canvas>
+  <button class="rulerLabel" id="mapReadout" title="Clear measurement" hidden></button>
   <div id="mapCrop" hidden><div id="mapBox" hidden></div></div><div id="terrain" hidden></div>
   <div id="nav">
    <button data-icon="plus" id="closer" title="Zoom in"></button><button data-icon="minus" id="farther" title="Zoom out"></button>
@@ -112,7 +114,6 @@
  <div id="entries"></div>
  <div class="bar base"><button id="geo">GeoJSON</button><button id="table">CSV</button><button id="pointGPX">GPX</button></div>
 </section></div>
-<button id="readout" title="Clear measurement" hidden></button>
 <footer><span id="summary">Drag a Lowrance SL2 or SL3 recording anywhere to open it.</span><span class="spacer"></span><button id="help" class="plain" data-icon="help">Guide</button></footer>
 <div id="trackPanel" class="popover" hidden>
  <div class="row"><b>Tracks</b><span class="spacer"></span><button id="allTracks">Show all</button><button id="onlyTrack">Solo</button></div>

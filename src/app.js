@@ -1,3 +1,4 @@
+import {rulerLabel} from './ruler.js'
 import {contactSheet} from './sheet.js'
 import {beamHit,matches,passes,choosePass,waterfallOffset} from './waypoints.js'
 import {state,extent,composite,limits,trackPanel,dropped} from './survey.js'
@@ -447,17 +448,19 @@ function hud(){
   if(selected&&!s.pin)reticle(x,u,v)
  }
  x.shadowBlur=0
- if(s.a&&!aux&&s.a.track===s.current.key&&Number.isFinite(s.a.g)){
-  const pos=m=>[xx(mode==='flat'?m.g:Math.sign(m.g)*Math.hypot(m.g,p.bed[m.i])),yy(m.i)]
-  const a=pos(s.a),b=s.target?.track===s.current.key&&Number.isFinite(s.target.g)?pos(s.target):null
-  ruler(x,a,b)
- }
+ if(s.a&&!aux){
+  const pos=m=>m?.track===s.current.key&&Number.isFinite(m.g)?
+   [xx(mode==='flat'?m.g:(m.g<0?-1:1)*Math.hypot(m.g,p.bed[m.i])),yy(m.i)]:null
+  const a=pos(s.a),b=pos(s.target)
+  if(a||b)ruler(x,a||b,a&&b,w,h)
+  else show('readout',false)
+ }else if(s.a)show('readout',false)
  const pin=s.pin
  if(pin&&!aux&&pin.track===s.current.key&&Number.isFinite(pin.g)){
   const g=pin.g
   reticle(x,xx(mode==='flat'?g:Math.sign(g)*Math.hypot(g,p.bed[pin.i])),yy(pin.i))
  }
- if(hover&&!s.pin&&(!s.a||s.done)){
+ if(hover&&!s.pin&&!s.a){
   const {u,v,i,g,raw}=hover
   line(0,v,w,v,'#ffffff90');line(u,32,u,h,'#ffffff90')
   const label=clock(r.time[i])+'  '+(aux?'':raw<0?'P ':'S ')+Math.abs(raw).toFixed(2)+' m'
@@ -475,7 +478,7 @@ function reticle(ctx,x,y){
  ctx.beginPath();ctx.arc(0,0,3,0,Math.PI*2);ctx.fillStyle=theme.light;ctx.fill()
  ctx.restore()
 }
-function ruler(ctx,a,b){
+function ruler(ctx,a,b,w,h){
  ctx.save()
  if(b){
   ctx.beginPath();ctx.moveTo(...a);ctx.lineTo(...b)
@@ -487,6 +490,17 @@ function ruler(ctx,a,b){
   ctx.fillStyle=theme.light;ctx.fill();ctx.strokeStyle='#111';ctx.lineWidth=2;ctx.stroke()
  }
  ctx.restore()
+ const isMap=ctx.canvas.id==='overlay',label=$(isMap?'mapReadout':'readout')
+ // Don't label a lone ping when both clicks were on the map.
+ if(!s.target||!b&&s.a.u==null&&s.target.u==null){label.hidden=true;return}
+ const value=distance(s.a.xy,s.target.xy).toFixed(2)+' m'
+ if(label.textContent!==value)label.textContent=value
+ label.classList.toggle('fixed',s.done)
+ if(label.disabled===s.done)label.disabled=!s.done
+ if(label.hidden)label.hidden=false
+ const pos=rulerLabel(a,b||a,w,h,label.offsetWidth,label.offsetHeight,isMap)
+ if(!pos){label.hidden=true;return}
+ label.style.left=pos[0]+'px';label.style.top=pos[1]+'px'
 }
 function distance(a,b){const [mx,my]=units((a[1]+b[1])/2);return Math.hypot((a[0]-b[0])*mx,(a[1]-b[1])*my)}
 function locationAt(e){
@@ -502,7 +516,7 @@ function locationAt(e){
 function tool(name){
  cropStart=null;show('box',false);active('figure',name==='figure')
  s.tool=name;s.a=null;s.target=null;s.done=false;map.draw();passControls()
- show('readout',false);show('mapCrop',name==='figure');show('mapBox',false)
+ show('readout',false);show('mapReadout',false);show('mapCrop',name==='figure');show('mapBox',false)
  document.body.classList.toggle('measuring',name==='measure')
  for(const id of ['edit','mark','measure'])active(id,name===id)
  text('hint',({figure:'Drag to select · Esc to cancel',edit:'Click the first bottom return to anchor · Esc to finish',mark:'Click a point in either view · Esc to cancel',measure:'Choose points in either view · Esc to cancel'})[name]||'')
@@ -569,19 +583,19 @@ function navigate(m){
  if(t!==s.current)selectTrack(t,{keepTool:true})
  seek(hit.i)
 }
-function preview(m){
+function preview(m,done=false){
  if(s.done||!s.a)return
- s.target=m?.xy?m:null
- text('readout',s.target?distance(s.a.xy,s.target.xy).toFixed(2)+' m  ×':'Choose end point  ×')
- show('readout',true);text('hint','');map.draw();hud()
+ s.target=m?.xy?m:null;s.done=done
+ text('hint',s.target?'':'Choose end point · Esc to cancel')
+ map.draw();hud()
 }
-on('readout',()=>tool(''))
+for(const id of ['readout','mapReadout'])on(id,()=>tool(''))
 function pickAction(e,m){
  pause()
  if(!m?.xy)return toast('Choose a seabed return with a valid depth and position.')
  if(s.tool!=='measure')return menu(e,m)
  if(!s.a||s.done){s.done=false;s.a=m;if(m.u==null&&m.g!=null){navigate(m)}else if(m.u!=null)map.reveal(m.xy);preview(null);return}
- preview(m);s.done=true
+ preview(m,true)
 }
 const quick=$('quick')
 function hideMenu(){
