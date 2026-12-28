@@ -50,6 +50,15 @@ export function chart(s,job,seek,actions){
    map.on('move',()=>{draw();clearTimeout(timer);timer=setTimeout(refresh,160)})
    map.on('dragstart',()=>following(false))
    map.on('click',e=>{
+    if(!s.tool){
+     const [X,Y]=transform()
+     let selected=null,nearest=9
+     for(const m of s.contacts){
+      const distance=Math.hypot(X(m.xy[0])-e.point.x,Y(m.xy[1])-e.point.y)
+      if(distance<nearest){selected=m;nearest=distance}
+     }
+     if(selected){actions.jumpContact(selected);return}
+    }
     const m=actions.locate([e.lngLat.lng,e.lngLat.lat])
     if(s.tool==='measure'||s.tool==='mark')actions.click(e.originalEvent,m)
     else actions.navigate(m)

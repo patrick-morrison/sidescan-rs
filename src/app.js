@@ -1,3 +1,4 @@
+import {beamHit,matches,choosePass,waterfallOffset} from './waypoints.js'
 import {state,extent,composite,limits,trackPanel,dropped} from './survey.js'
 import {readGPX,writeGPX,navigation,restoreLine} from './gpx.js'
 import {contacts} from './contacts.js'
@@ -40,19 +41,27 @@ function surveyJob(op,g){
  return job(op,g)
 }
 const layout=panels()
-const contactList=contacts(s,m=>{
- tool('')
- const t=s.tracks.find(t=>t.key===m.track)
- if(!t){map.focus(m.xy);map.draw();return}
- t.visible=true;map.hold();selectTrack(t)
- if(Number.isFinite(m.g)){
-  if(['primary','secondary','down'].includes($('mode').value)){$('mode').value='flat';$('mode').onchange()}
-  if(Math.abs(m.g)*s.zoom>viewRange(s.raw,m.i)*.95)s.zoom=1
+function jumpContact(m){
+ pause();hideMenu();tool('')
+ const match=choosePass(s,m)
+ if(!match){s.selected=m;contactList.render();map.focus(m.xy);map.draw();hud();return}
+ const {t,hit}=match
+ t.visible=true;map.hold()
+ if(t!==s.current)selectTrack(t)
+ if(Number.isFinite(hit.g)){
+  const mode=$('mode')
+  const target=mode.value==='raw'||!Number.isFinite(waterfallOffset(t,hit,'flat'))?'raw':'flat'
+  if(mode.value!==target){mode.value=target;mode.onchange()}
+  const across=Math.abs(waterfallOffset(t,hit,target))
+  s.zoom=Math.min(s.zoom,viewRange(t.raw,hit.i)*.91/Math.max(.01,across))
+  displaySpan=0
  }
- seek(m.i);map.focus(m.xy);redraw()
-},redrawMarks,geojson,(...args)=>download(...args))
+ seek(hit.i);s.selected=m;contactList.render()
+ map.focus(m.xy);redraw();hud()
+}
+const contactList=contacts(s,jumpContact,redrawMarks,geojson,(...args)=>download(...args))
 const trackList=trackPanel(s,t=>selectTrack(t,{focus:true}),redraw,removeTrack)
-const map=chart(s,surveyJob,seek,{locate,navigate,menu,click:pickAction,preview,distance,ruler,reticle})
+const map=chart(s,surveyJob,seek,{locate,navigate,jumpContact,menu,click:pickAction,preview,distance,ruler,reticle})
 on('saveProject',()=>{if(!batchActive){pause();remember();saveProject(s,map,layout,job)}})
 function busy(msg,cancel){
  show('loading',!!msg);text('message',msg||'');$('progress').removeAttribute('value')
@@ -376,11 +385,18 @@ function hud(){
  }
  x.lineWidth=1;x.setLineDash([6,5]);line(0,h/2,w,h/2,'#dffeff95');x.setLineDash([])
  for(const u of [0,w]){x.beginPath();x.moveTo(u,h/2-6);x.lineTo(u?u-9:9,h/2);x.lineTo(u,h/2+6);x.fillStyle=theme.light;x.fill()}
- if(!aux)for(const m of s.contacts){
-  if(m.track!==s.current.key||!Number.isFinite(m.g))continue
-  const u=xx(mode==='flat'?m.g:Math.sign(m.g)*Math.hypot(m.g,p.bed[m.i])),v=yy(m.i)
-  x.fillStyle=gold;x.strokeStyle='#231603';x.beginPath();x.arc(u,v,m===s.selected?7:5,0,7);x.fill();x.stroke()
-  x.fillStyle='white';x.textAlign='left';x.shadowColor='black';x.shadowBlur=5;x.fillText(m.name,u+8,v)
+ if(!aux)for(const m of s.contacts)for(const hit of matches(s.current,m)){
+  const v=yy(hit.i)
+  if(v<32||v>h)continue
+  const u=xx(waterfallOffset(s.current,hit,mode))
+  if(!Number.isFinite(u)||u<0||u>w)continue
+  const selected=m===s.selected
+  x.fillStyle=gold;x.strokeStyle='#231603';x.beginPath();x.arc(u,v,selected?7:5,0,7);x.fill();x.stroke()
+  x.font='600 11px system-ui';x.fillStyle='white';x.shadowColor='black';x.shadowBlur=5
+  const left=u+x.measureText(m.name).width+18>w
+  x.textAlign=left?'right':'left';x.fillText(m.name,u+(left?-1:1)*(selected?18:9),Math.max(44,v))
+  x.shadowBlur=0
+  if(selected&&!s.pin)reticle(x,u,v)
  }
  x.shadowBlur=0
  if(s.a&&!aux&&s.a.track===s.current.key&&Number.isFinite(s.a.g)){
@@ -388,7 +404,7 @@ function hud(){
   const a=pos(s.a),b=s.target?.track===s.current.key&&Number.isFinite(s.target.g)?pos(s.target):null
   ruler(x,a,b)
  }
- const pin=s.pin||s.selected
+ const pin=s.pin
  if(pin&&!aux&&pin.track===s.current.key&&Number.isFinite(pin.g)){
   const g=pin.g
   reticle(x,xx(mode==='flat'?g:Math.sign(g)*Math.hypot(g,p.bed[pin.i])),yy(pin.i))
@@ -488,9 +504,10 @@ function locate(xy){
    if(!p.good[j])continue
    const x=(xy[0]-p.lon[j])*p.mx,y=(xy[1]-p.lat[j])*p.my,d=x*x+y*y
    if(d<nearest){nearest=d;near={i:j,track:t.key}}
-   if(!p.bed[j]||d>r.range[j]**2)continue
-   const a=Math.cos(p.heading[j]),b=Math.sin(p.heading[j]),across=x*a-y*b,along=Math.abs(x*b+y*a)
-   if(along>1.4||Math.abs(across)>span(r,p,j))continue
+   if(d>r.range[j]**2)continue
+   const hit=beamHit(t,xy,j)
+   if(!hit)continue
+   const {g:across,error:along}=hit
    const cost=along+(p.usable[j]?0:2)+(t===s.current?0:.35)+((j<t.slice[0]||j>t.slice[1])?.25:0)+Math.abs(j-t.i)*1e-8
    if(cost<match){match=cost;contact={xy,i:j,track:t.key,g:across}}
   }
@@ -613,7 +630,7 @@ function timeline(){
  const grad=x.createLinearGradient(0,0,0,h-20);grad.addColorStop(0,theme.light+'6b');grad.addColorStop(1,theme.light+'10');x.fillStyle=grad;x.fill()
  for(const [a,b] of s.o.exclude){x.fillStyle='#ff796344';x.fillRect(X(a),0,X(b)-X(a),h-22)}
  if(s.selection){x.fillStyle=theme.light+'5a';x.fillRect(X(s.selection[0]),0,X(s.selection[1])-X(s.selection[0]),h-22)}
- for(const m of s.contacts)if(m.track===s.current.key){x.fillStyle=gold;x.fillRect(X(m.i)-2,1,4,9)}
+ for(const m of s.contacts)for(const hit of matches(s.current,m)){x.fillStyle=gold;x.fillRect(X(hit.i)-2,1,4,9)}
  const u=X(i)
  x.fillStyle='#103a42';x.fillRect(u-.7,2,1.4,h-22)
  x.beginPath();x.arc(u,Y(i),4.5,0,7);x.fill();x.strokeStyle='#143d39';x.stroke()
@@ -759,7 +776,7 @@ function exportDialog(){
 on('export',exportDialog)
 on('help',()=>{
  pause()
- modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
+ modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Click a waypoint on the map or in Contacts to inspect a matching pass. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
  if($('sample'))on('sample',()=>{$('modal').close();demo()})
 })
 function timeFilter(a,b,follow=false){

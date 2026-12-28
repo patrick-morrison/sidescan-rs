@@ -121,3 +121,45 @@ test('SL3 skips short auxiliary records and reads the combined and secondary ech
  const truncated=await decode(new Blob(parts))
  assert.equal(truncated.raw.n,2);assert.match(truncated.raw.warn,/Invalid echo length/)
 })
+
+import {matches,choosePass,waterfallOffset} from './src/waypoints.js'
+
+function crossing(key){
+ const ones=[1,1,1,1],zeros=[0,0,0,0]
+ return {key,visible:true,i:0,o:{...defaults,outer:100},
+  raw:{n:4,time:[0,.1,22,22.1],range:[15,15,15,15]},
+  p:{mx:100000,my:100000,lon:zeros,lat:[-.00001,0,0,-.00001],good:ones,usable:ones,
+   bed:[6,6,6,6],along:[0,1,41,42],heading:[0,0,Math.PI,Math.PI]}}
+}
+test('one GPX waypoint projects onto both passes with opposite sides and correct slant range',()=>{
+ const t=crossing('a'),m=Object.freeze({xy:[.00008,0],track:null,i:null})
+ const hits=matches(t,m)
+ assert.deepEqual(hits.map(h=>h.i),[1,2])
+ assert.deepEqual(hits.map(h=>waterfallOffset(t,h,'flat')),[8,-8])
+ assert.deepEqual(hits.map(h=>waterfallOffset(t,h,'raw')),[10,-10])
+ t.o.side='port'
+ assert.ok(Number.isNaN(waterfallOffset(t,hits[0],'flat')))
+ assert.equal(matches(t,m),hits)
+ t.p={...t.p,heading:[1,1,1,1]}
+ assert.deepEqual(matches(t,m),[])
+})
+test('waypoints need a valid position, bottom and coverage, linked contacts keep their ping',()=>{
+ const t=crossing('a'),m={xy:[.00008,0]}
+ assert.deepEqual(matches(t,{xy:[.00014,0]}),[])
+ assert.deepEqual(matches(t,{xy:[0,.0001]}),[])
+ t.p.good=[0,1,0,1];t.p.bed=[6,0,6,0]
+ assert.deepEqual(matches(t,m),[])
+ const c={...m,track:'a',i:0,g:4}
+ assert.deepEqual(matches(t,c),[c])
+ assert.deepEqual(matches(crossing('b'),c),[])
+})
+test('waypoint navigation respects visibility, selected interval and current pass',()=>{
+ const a=crossing('a'),b=crossing('b'),s={tracks:[a,b],current:b},m={xy:[.00008,0]}
+ b.selection=[2,3]
+ assert.equal(choosePass(s,m).hit.i,2)
+ assert.equal(choosePass(s,m).t,b)
+ b.visible=false
+ assert.equal(choosePass(s,m).t,a)
+ a.visible=false
+ assert.equal(choosePass(s,m),null)
+})

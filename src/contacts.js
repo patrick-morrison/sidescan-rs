@@ -21,7 +21,7 @@ export function contacts(s,jump,changed,exportGeo,download){
    meta.textContent=t?clock(t.raw.time[m.i])+' · '+(m.g==null?'Map':Math.abs(m.g).toFixed(1)+' m '+(m.g<0?'P':'S'))+(s.tracks.length>1?' · '+t.name:''):(m.file||'Map')
    btn.append(name,meta);btn.title=m.xy[1].toFixed(7)+', '+m.xy[0].toFixed(7)
    btn.classList.toggle('active',m===s.selected)
-   btn.onclick=()=>{s.selected=m;jump(m);render()}
+   btn.onclick=()=>jump(m)
    const edit=document.createElement('button')
    edit.className='square';edit.innerHTML=icon('pen');edit.title='Edit contact'
    edit.onclick=()=>{
