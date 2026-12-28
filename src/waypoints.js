@@ -123,6 +123,17 @@ export function choosePass(s,m){
 
 // Each panel is a separate ground-range waterfall. Pixel spacing in both
 // directions is the same, regardless of the sounder's range and ping rate.
+// The corrected waterfall runs forward up the screen, starboard right.
+// A clockwise rotation by heading maps those axes to geographic north/east.
+// Request an overscanned source at the exact original metres per pixel.
+export function sheetFrame({t,hit},width,w,h,north){
+ const angle=north?t.p.heading[hit.i]:0
+ if(!angle)return {angle:0,width,w,h}
+ const c=Math.abs(Math.cos(angle)),s=Math.abs(Math.sin(angle))
+ const sourceW=Math.ceil(w*c+h*s)+2,sourceH=Math.ceil(w*s+h*c)+2
+ return {angle,width:width*sourceW/w,w:sourceW,h:sourceH}
+}
+
 export function cropPass({t,hit},width,w,h){
  const {along}=t.p,mid=along[hit.i],rows=new Int32Array(h)
  for(let y=0;y<h;y++){

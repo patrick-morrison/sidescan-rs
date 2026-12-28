@@ -218,3 +218,29 @@ test('distinct beam bearings cross north and prefer the closer view',()=>{
  const views=[21,10,-15,12].map((g,i)=>({t,hit:{g,i}}))
  assert.deepEqual(distinctLooks(views),views.slice(1))
 })
+
+import {sheetFrame} from './src/waypoints.js'
+test('north-up keeps scale and covers every corner, even on diagonal passes',()=>{
+ const t=crossing('a'),hit={i:0,g:8},view={t,hit}
+ for(const [w,h] of [[900,675],[1600,1200],[600,450]]){
+  for(const angle of [0,.42,-.8,Math.PI/2,Math.PI,-2.73]){
+   t.p.heading[0]=angle
+   const frame=sheetFrame(view,24,w,h,true)
+   assert.equal(frame.angle,angle)
+   assert.ok(Math.abs(frame.width/frame.w-24/w)<1e-12)
+   for(const x of [-w/2,w/2])for(const y of [-h/2,h/2]){
+    const sx=x*Math.cos(angle)+y*Math.sin(angle),sy=y*Math.cos(angle)-x*Math.sin(angle)
+    assert.ok(Math.abs(sx)<=frame.w/2&&Math.abs(sy)<=frame.h/2)
+   }
+   assert.deepEqual(sheetFrame(view,24,w,h,false),{angle:0,width:24,w,h})
+  }
+ }
+})
+test('eastbound passes put forward returns east, starboard south and port north',()=>{
+ const t=crossing('a'),hit={i:0,g:8}
+ t.p.heading[0]=Math.PI/2
+ const {angle}=sheetFrame({t,hit},24,900,675,true)
+ assert.ok(Math.abs(Math.sin(angle)-1)<1e-9)
+ assert.equal(lookAngle(t,hit),180)
+ assert.equal(lookAngle(t,{i:0,g:-8}),0)
+})

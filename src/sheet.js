@@ -1,18 +1,30 @@
 import {$,modal,save,clock,paint,palette} from './ui.js'
 import {rad} from './core.js'
-import {cropPass,distinctLooks} from './waypoints.js'
+import {cropPass,distinctLooks,sheetFrame,lookAngle} from './waypoints.js'
 
 const canvas=()=>document.createElement('canvas')
+let northUp=false
+function arrow(ctx,x,y,angle){
+ ctx.save();ctx.translate(x,y);ctx.rotate(angle)
+ ctx.strokeStyle='#263742';ctx.lineWidth=4;ctx.lineCap='round';ctx.lineJoin='round'
+ ctx.beginPath();ctx.moveTo(0,19);ctx.lineTo(0,-19)
+ ctx.moveTo(-12,-6);ctx.lineTo(0,-19);ctx.lineTo(12,-6);ctx.stroke();ctx.restore()
+}
 function caption({t,hit},n){
  const heading=(Math.round(t.p.heading[hit.i]/rad)+360)%360
  return [String(n+1).padStart(2,'0')+'   ·   '+clock(t.raw.time[hit.i]),String(heading).padStart(3,'0')+'°   ·   '+Math.abs(hit.g).toFixed(1)+' m '+(hit.g<0?'port':'stbd')]
 }
-function panel(c,view,n,bytes,w,h,opt){
+function panel(c,view,n,bytes,frame,w,h,opt){
  const image=canvas()
- paint(image,bytes,w,h,opt.table)
+ paint(image,bytes,frame.w,frame.h,opt.table)
  c.width=w;c.height=h+(opt.labels?Math.round(w*.085):0)
  const ctx=c.getContext('2d')
- ctx.fillStyle='#0b1014';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0)
+ ctx.fillStyle='#0b1014';ctx.fillRect(0,0,w,h)
+ ctx.save()
+ ctx.beginPath();ctx.rect(0,0,w,h);ctx.clip()
+ ctx.translate(w/2,h/2);ctx.rotate(frame.angle)
+ ctx.drawImage(image,-frame.w/2,-frame.h/2)
+ ctx.restore()
  ctx.scale(w/1000,w/1000)
  const H=1000*h/w
  if(opt.marker){
@@ -35,7 +47,11 @@ function panel(c,view,n,bytes,w,h,opt){
  if(opt.labels){
   const [left,right]=caption(view,n)
   ctx.fillStyle='#fff';ctx.fillRect(0,H,1000,88)
-  ctx.font='550 36px system-ui';ctx.textAlign='left';ctx.fillStyle='#263742';ctx.fillText(left,4,H+55)
+  ctx.font='550 36px system-ui';ctx.textAlign='left';ctx.fillStyle='#263742';ctx.fillText(left,opt.north?104:4,H+55)
+  if(opt.north){
+   ctx.fillText('N',4,H+55);arrow(ctx,52,H+42,0)
+   ctx.fillText('Beam',417,H+55);arrow(ctx,550,H+42,lookAngle(view.t,view.hit)*rad)
+  }
   ctx.textAlign='right';ctx.fillText(right,996,H+55)
  }
 }
@@ -46,6 +62,7 @@ export function contactSheet(m,all,job,jump){
  modal(m.name+' · Contact sheet',`<div id="sheetTools">
  <label>Width <input id="sheetWidth" type="range" min="4" max="100" step="1" value="24"><output id="sheetMetres">24 m</output></label>
  <select id="sheetColour" aria-label="Sheet colour">${$('palette').innerHTML}</select>
+ <label title="Rotate each pass by the heading at the contact. Beam arrows point away from the boat."><input id="sheetNorth" type="checkbox">North up</label>
  <label title="Keep one view per 15° of beam direction, preferring nearer usable returns"><input id="sheetAngles" type="checkbox">Distinct angles</label>
  <label><input id="sheetMark" type="checkbox">Centre</label>
  <label><input id="sheetBar" type="checkbox" checked>Scale bar</label>
@@ -54,6 +71,7 @@ export function contactSheet(m,all,job,jump){
  <div id="sheetError" role="alert" hidden></div><div id="sheetGrid"></div>`)
  const dialog=$('modal'),grid=$('sheetGrid'),btn=$('saveSheet'),tools=$('sheetTools')
  $('sheetAngles').parentElement.hidden=distinct.length===all.length
+ $('sheetNorth').checked=northUp
  $('sheetColour').value=$('palette').value
  $('sheetMark').checked=$('showWaypoints').checked
  const tiles=all.map((v,n)=>{
@@ -64,11 +82,11 @@ export function contactSheet(m,all,job,jump){
   b.append(c);grid.append(b)
   return c
  })
- let revision=0,cache=[],lastWidth,timer
+ let revision=0,cache=[],cacheKey,timer
  const open=()=>dialog.open&&grid.isConnected
  function options(){
   const table=new Uint32Array(256);palette($('sheetColour').value,table)
-  return {width:+$('sheetWidth').value,bar:$('sheetBar').checked,marker:$('sheetMark').checked,labels:$('sheetLabels').checked,table}
+  return {width:+$('sheetWidth').value,north:$('sheetNorth').checked,bar:$('sheetBar').checked,marker:$('sheetMark').checked,labels:$('sheetLabels').checked,table}
  }
  async function draw(exporting,id){
   if(!open())return
@@ -86,20 +104,22 @@ export function contactSheet(m,all,job,jump){
    page.width=cols*(w+gap)+gap;page.height=rows*(height+gap)+gap
    const ctx=page.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,page.width,page.height)
   }
-  if(lastWidth!==opt.width){cache=[];lastWidth=opt.width}
+  const key=[opt.width,opt.north,w,h].join()
+  if(!exporting&&key!==cacheKey){cache=[];cacheKey=key}
   for(const [n,v] of views.entries()){
    if(!open()||id!==revision)return
-   const bytes=(!exporting&&cache[n])||(await job('scan',cropPass(v,opt.width,w,h),v.t.worker)).bytes
+   const frame=sheetFrame(v,opt.width,w,h,opt.north)
+   const bytes=(!exporting&&cache[n])||(await job('scan',cropPass(v,frame.width,frame.w,frame.h),v.t.worker)).bytes
    if(!open()||id!==revision)return
    if(!exporting)cache[n]=bytes
    const idx=all.indexOf(v),c=exporting?canvas():tiles[idx]
-   panel(c,v,idx,bytes,w,h,opt)
+   panel(c,v,idx,bytes,frame,w,h,opt)
    if(page)page.getContext('2d').drawImage(c,gap+n%cols*(w+gap),gap+Math.floor(n/cols)*(height+gap))
   }
   if(page){
    const blob=await new Promise(resolve=>page.toBlob(resolve,'image/png'))
    if(!blob)throw Error('Unable to create PNG')
-   if(open())await save(blob,m.name.replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80)+'-passes.png')
+   if(open())await save(blob,m.name.replace(/[^a-zA-Z0-9 _.-]/g,'_').slice(0,80)+(opt.north?'-north-up':'')+'-passes.png')
   }
  }
  async function run(exporting,id){
@@ -117,6 +137,7 @@ export function contactSheet(m,all,job,jump){
   }
  }
  tools.oninput=e=>{
+  northUp=$('sheetNorth').checked
   if(e.target.id==='sheetAngles'){
    views=e.target.checked?distinct:all
    cache=[]
