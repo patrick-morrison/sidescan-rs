@@ -1,0 +1,13 @@
+.DS_Store
+node_modules/
+dist/
+*.app/
+src-tauri/web/
+src-tauri/gen/
+src-tauri/target/
+*.[sS][lL]2
+*.idx
+*.tif
+*.geojson
+*.csv
+.env*

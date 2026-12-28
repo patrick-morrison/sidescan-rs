@@ -1,0 +1,46 @@
+name: Desktop
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - run: npm ci
+      - run: npm test
+      - run: node build.mjs --desktop
+      - run: cargo test --locked --release --manifest-path src-tauri/Cargo.toml
+      - if: runner.os == 'macOS'
+        run: |
+          CARGO_TARGET_DIR="$PWD/src-tauri/target" bash build-mac.sh
+          ditto -c -k --keepParent 'SL2 Viewer.app' sidescan-rs-macOS-arm64.zip
+      - if: runner.os == 'Windows'
+        run: |
+          cargo build --locked --release --manifest-path src-tauri/Cargo.toml
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Compress-Archive -Path src-tauri/target/release/sl2-viewer.exe -DestinationPath sidescan-rs-Windows-x64.zip
+      - if: runner.os == 'Linux'
+        run: |
+          cargo build --locked --release --manifest-path src-tauri/Cargo.toml
+          tar -C src-tauri/target/release -czf "$PWD/sidescan-rs-Linux-x64.tar.gz" sl2-viewer
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidescan-rs-${{ runner.os }}
+          path: sidescan-rs-*
+          if-no-files-found: error

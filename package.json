@@ -1,0 +1,6 @@
+{
+  "name":"sidescan-rs","private":true,"type":"module",
+  "scripts":{"build":"node build.mjs","test":"node --test tests.mjs"},
+  "dependencies":{"maplibre-gl":"5.24.2","three":"0.180.0"},
+  "devDependencies":{"esbuild":"0.25.12"}
+}

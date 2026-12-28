@@ -1,0 +1,59 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import {decode,prepare,defaults,balance,mosaic,waterfall,point,grid,tiff,bounds,feet,span} from './src/core.js'
+
+function fixture({n=80,zero=false,tail=false}={}){
+ const count=400,size=144+count,buf=Buffer.alloc(8+n*size)
+ buf.writeUInt16LE(2)
+ for(let i=0;i<n;i++){
+  const offset=8+i*size,b=buf.subarray(offset,offset+size)
+  b.writeUInt32LE(offset);b.writeUInt16LE(size,28);b.writeUInt16LE(5,32);b.writeUInt16LE(count,34)
+  b.writeUInt32LE(i,36);b.writeFloatLE(-10/feet,40);b.writeFloatLE(10/feet,44);b.writeFloatLE(zero?0:6/feet,64)
+  b.writeFloatLE(4,100);b.writeInt32LE(100000,108);b.writeInt32LE(100000+Math.floor(i/5),112)
+  b.writeUInt32LE(120*i,140)
+  for(let j=0;j<count;j++)b[144+j]=Math.abs(j+.5-200)<120?20:j<200?70:100
+ }
+ return new Blob([tail?buf.subarray(0,-1):buf])
+}
+async function run(opts){
+ const s=await decode(fixture(opts));prepare(s,defaults);balance(s);return s
+}
+test('channel framing, time and the 6-8-10 triangle',async()=>{
+ const s=await run()
+ assert.equal(s.raw.n,80);assert.equal(s.raw.time[50],6)
+ assert.ok(Math.abs(span(s.raw,s.p,31)-8)<1e-5)
+ const {p}=s
+ assert.ok(point(p,20,-5)[0]<p.lon[20]&&point(p,20,5)[0]>p.lon[20])
+ const args={w:200,h:1,rows:[13],range:10,mode:'flat'}
+ const a=waterfall(s,defaults,args)
+ assert.equal(a[0],0);assert.ok(a[29]<a[170]&&a[29]>0)
+ const raw=waterfall(s,defaults,{...args,mode:'raw'})
+ assert.ok(raw[100]<raw[170])
+ const port=waterfall(s,defaults,{...args,centre:-5,range:1})
+ assert.ok(port.every(v=>v===a[50]))
+})
+test('missing depths, editing, and filtered coverage',async()=>{
+ const s=await run({zero:true})
+ assert.equal(s.p.flag[40],3);assert.ok(Math.abs(s.p.bed[40]-6)<.12)
+ const o={...defaults,bottom:'log',picks:[{i:10,d:5},{i:60,d:7}]}
+ prepare(s,o);balance(s)
+ assert.equal(s.p.bed[35],6);assert.equal(s.p.flag[35],4);assert.equal(s.p.flag[79],0)
+ const g=grid(s,bounds(s),.2)
+ const a=mosaic(s,o,g),b=mosaic(s,o,{...g,lo:0,hi:5})
+ assert.ok(a.cells>0);assert.equal(b.cells,0)
+ const t=tiff(g,a.bytes);assert.equal(t.length,512+g.w*g.h);assert.deepEqual(t.subarray(512),a.bytes)
+ assert.throws(()=>grid(s,bounds(s),.0001))
+})
+test('truncation and an invalid file signature',async()=>{
+ const s=await run({tail:true});assert.equal(s.raw.n,79);assert.match(s.raw.warn,/Incomplete/)
+ await assert.rejects(decode(new Blob([Buffer.alloc(300)])),/Lowrance/)
+})
+test('display range eases over a step without changing the measurements',async()=>{
+ const {viewRange}=await import('./src/core.js')
+ const raw={time:Array.from({length:81},(_,i)=>i/10),range:Array.from({length:81},(_,i)=>i<40?30:45)}
+ const original=[...raw.range],v=raw.time.map((_,i)=>viewRange(raw,i))
+ assert.equal(v[0],30);assert.equal(v.at(-1),45)
+ assert.ok(v.every((r,i)=>i===0||r>=v[i-1]&&r-v[i-1]<1))
+ assert.deepEqual(raw.range,original)
+})

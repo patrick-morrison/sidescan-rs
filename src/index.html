@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SL2 viewer</title><style>/*STYLES*/</style></head>
+<body>
+<header>
+ <div class="file"><span id="badge">EXCERPT</span><b id="name">Sidescan workspace</b></div>
+ <span class="spacer"></span>
+ <input id="file" type="file" accept=".sl2" hidden>
+ <button id="open" data-icon="open" title="Drop a Lowrance .sl2 file anywhere">Open</button>
+ <button id="saveProject" title="Save GeoJSON project (⌘S / Ctrl+S)" hidden disabled>Save project</button>
+  <button class="plain" data-icon="pin" id="mark" title="Mark a contact in either view">Mark</button>
+  <button class="plain" data-icon="ruler" id="measure" title="Measure between two points">Measure</button>
+  <button class="plain" id="contacts" data-icon="pin" title="Review contacts">Contacts <em id="count">0</em></button>
+ <button id="figure" title="Drag a rectangle in either view" data-icon="picture">Screenshot</button>
+ <button id="export" class="primary" data-icon="download">Export</button>
+</header>
+<div id="workspace"><main>
+<section id="sonar">
+ <div class="bar">
+  <h2 data-icon="waves">Sonar</h2>
+  <select id="mode" aria-label="Sonar channel"><option value="flat">Corrected</option><option value="raw">Raw sidescan</option><option value="down">DownScan</option><option value="primary">Primary</option></select>
+  <span class="spacer"></span>
+  <button class="plain" data-icon="tune" id="tune" title="Processing settings">Process</button>
+  <button class="square" data-icon="expand" id="fullScan" title="Expand sonar"></button>
+ </div>
+ <div class="viewport" id="scanView">
+  <canvas id="scan"></canvas><canvas id="hud"></canvas>
+  <div id="box" hidden></div><div id="hint"></div>
+ </div>
+ <div class="bar base">
+  <span id="swatch"></span>
+  <select id="palette" aria-label="Colour palette"><option>Amber</option><option>Ice</option><option>Copper</option><option>Grey</option><option>Jade</option></select>
+  <label class="row">Gain <input type="range" min="-40" max="40" value="0" id="gain"><output id="gainValue">0</output></label>
+  <span class="spacer"></span>
+  <button class="square" data-icon="minus" id="out" title="Zoom out"></button>
+  <button id="scale" class="plain" title="Reset sonar zoom">1×</button>
+  <button class="square" data-icon="plus" id="in" title="Zoom in"></button>
+ </div>
+</section>
+<div id="divide" role="separator" aria-label="Resize sonar and map" tabindex="0"></div>
+<section id="chart">
+ <div class="bar">
+  <h2 data-icon="map">Survey</h2>
+  <div class="switch"><button id="two" class="active">Map</button><button id="three" data-icon="cube">3D</button></div>
+  <span class="spacer"></span>
+  <button class="plain" id="period" title="Filter track and mosaic by elapsed time">Time</button>
+  <button class="square" data-icon="layers" id="layers" title="Map layers"></button>
+  <button class="square" data-icon="expand" id="fullMap" title="Expand map"></button>
+ </div>
+ <div class="viewport" id="mapView">
+  <div id="map"></div><canvas id="overlay"></canvas>
+  <div id="mapCrop" hidden><div id="mapBox" hidden></div></div><div id="terrain" hidden></div>
+  <div id="nav">
+   <button data-icon="plus" id="closer" title="Zoom in"></button><button data-icon="minus" id="farther" title="Zoom out"></button>
+   <button data-icon="fit" id="fit" title="Fit entire survey"></button>
+   <button data-icon="focus" id="follow" class="active" title="Follow current ping"></button>
+  </div>
+  <label id="exag" hidden>Vertical <input type="range" id="height" min="1" max="15" value="4"><span id="factor">4×</span></label>
+  <div id="source"></div><div id="credit" hidden></div><div id="notice"></div>
+  <div id="timePanel" class="popover" hidden>
+   <div class="row"><b>Mosaic time</b><span class="spacer"></span><button id="allTime">Reset</button></div>
+   <div class="row"><label>From <input id="from" type="text" aria-label="From elapsed time"></label><label>To <input type="text" id="to" aria-label="To elapsed time"></label></div>
+   <div class="row"><button id="startAt">Start here</button><button id="endAt">End here</button><button class="primary" id="apply">Apply</button></div>
+   <div class="row"><button id="minute">± 30 s</button><button id="twoMin">± 2 min</button><button id="window">Waterfall</button></div>
+   <label><input type="checkbox" id="onlyView"> Follow waterfall</label>
+  </div>
+  <div id="layerList" class="popover" hidden>
+   <label>Base<select id="basemap" aria-label="Basemap"><option value="bing">Bing Satellite</option><option value="esri" selected>Esri World Imagery</option><option value="wa">Landgate WA</option><option value="offline">Offline grid</option></select></label>
+   <label><input type="checkbox" id="showMosaic" checked> Corrected mosaic</label>
+   <label><input type="checkbox" id="showTrack" checked> Vessel track</label>
+   <label><input type="checkbox" id="showDem"> Swan River multibeam</label>
+
+   <label>Opacity <input type="range" id="alpha" min="0" max="100" value="94"></label>
+  </div>
+ </div>
+ <div class="bar base metrics"><span id="coords">—</span><span class="spacer"></span><span id="speed"></span><span id="hdg"></span></div>
+</section>
+<div id="raise" role="separator" aria-orientation="horizontal" aria-label="Resize timeline" tabindex="0"></div>
+<section id="timeline">
+ <div class="bar">
+  <button id="back" class="plain" data-icon="prev" title="Back 10 seconds"></button><button id="play" class="primary square" data-icon="play" title="Play or pause (space)"></button><button id="next" class="plain" data-icon="next" title="Forward 10 seconds"></button>
+  <select id="rate" aria-label="Playback speed"><option>1×</option><option>2×</option><option>5×</option><option>10×</option><option>30×</option></select>
+  <b id="time">00:00:00</b><span id="total"></span>
+  <span class="spacer"></span>
+  <span class="stat">Depth <b id="depth"></b></span><span class="stat">Range <b id="range"></b></span>
+  <span class="stat">Ping <b id="ping"></b></span>
+ </div>
+ <div class="profile"><canvas id="line" title="Drag through the recording · Shift-drag to select a time interval"></canvas></div>
+</section>
+</main>
+<div id="slide" hidden title="Resize contacts"></div>
+<section id="contactPanel" hidden>
+ <div class="bar"><h2>Contacts</h2><span class="spacer"></span><button class="square" id="hideContacts" title="Close contacts" data-icon="close"></button></div>
+ <input type="search" id="find" placeholder="Find a contact" aria-label="Find a contact">
+ <div id="entries"></div>
+ <div class="bar base"><button id="geo">GeoJSON</button><button id="table">CSV</button></div>
+</section></div>
+<button id="readout" title="Clear measurement" hidden></button>
+<footer><span id="summary">Drag a Lowrance SL2 recording anywhere to open it.</span><span class="spacer"></span><button id="help" class="plain" data-icon="help">Guide</button></footer>
+<form id="quick" class="popover" hidden>
+ <div class="row"><input type="text" id="label" autocomplete="off" maxlength="70" aria-label="Contact name" placeholder="Contact name"><button type="submit" class="primary">Save</button></div>
+ <button type="button" id="measureHere" class="plain" data-icon="ruler">Measure from here</button>
+ <button type="button" id="copyHere" class="plain" data-icon="map">Copy coordinates</button>
+ <output id="location"></output>
+</form>
+<dialog id="modal"><div class="bar"><h2 id="title"></h2><span class="spacer"></span><button id="close" data-icon="close" class="square" title="Close"></button></div><div id="body"></div></dialog>
+<aside hidden id="processing">
+ <div class="bar"><h2>Processing</h2><span class="spacer"></span><button class="plain" id="reset">Reset</button><button data-icon="close" class="square" id="hide" title="Close processing"></button></div>
+ <div id="controls">
+ <h3>Bottom tracking</h3>
+ <select id="bottom"><option value="hybrid">Logged + repair gaps</option><option value="log">Logged only</option><option value="detect">Detect from returns</option></select>
+ <p id="quality"></p>
+ <div class="row"><button id="edit" data-icon="pen">Pick bottom</button><button id="undo">Undo pick</button></div>
+ <h3>Image</h3><div id="tone"></div>
+ <h3>Navigation & coverage</h3><div id="geometry"></div>
+ <div class="row"><select id="side"><option value="both">Both sides</option><option value="port">Port only</option><option value="starboard">Starboard only</option></select><select id="method"><option value="blend">Blend passes</option><option value="best">Best weight</option></select></div>
+ <p id="selection"></p>
+ <div class="row"><button id="exclude">Mask selection</button><button id="unmask">Clear masks</button></div>
+ </div>
+</aside>
+<div id="loading" hidden><div><h2 id="message">Reading recording</h2><progress id="progress" max="1"></progress><button id="cancel">Cancel</button></div></div>
+<div id="drop" hidden><strong>Drop a Lowrance .sl2 file</strong><span>Processed on this device</span></div>
+<div id="toast" role="status" hidden></div>
+<script>/*APP*/</script><!--LICENSES--></body></html>
