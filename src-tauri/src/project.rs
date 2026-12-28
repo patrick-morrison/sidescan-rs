@@ -176,3 +176,79 @@ pub async fn save_project(
     .await
     .map_err(|e| e.to_string())?
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::engine::{Log, Session};
+    use std::sync::Arc;
+
+    // Straight 8 m line. Each side has a 10 m slant range at 6 m depth.
+    fn recording() -> Vec<u8> {
+        let mut data = vec![2, 0, 0, 0, 0, 0, 0, 0];
+        for i in 0..=40u32 {
+            let pos = data.len() as u32;
+            let mut row = vec![40; 144 + 400];
+            row[..144].fill(0);
+            row[0..4].copy_from_slice(&pos.to_le_bytes());
+            row[28..30].copy_from_slice(&544u16.to_le_bytes());
+            row[32..34].copy_from_slice(&5u16.to_le_bytes());
+            row[34..36].copy_from_slice(&400u16.to_le_bytes());
+            row[36..40].copy_from_slice(&i.to_le_bytes());
+            for (off, metres) in [(40, -10f32), (44, 10.), (64, 6.)] {
+                row[off..off + 4].copy_from_slice(&(metres / 0.3048).to_le_bytes());
+            }
+            row[108..112].copy_from_slice(&100000u32.to_le_bytes());
+            row[112..116].copy_from_slice(&(100000 + i / 5).to_le_bytes());
+            row[140..144].copy_from_slice(&(100 * i).to_le_bytes());
+            data.extend(row)
+        }
+        data
+    }
+
+    #[test]
+    fn portable_project_and_coverage() {
+        let root = std::env::temp_dir().join(format!("sl2-geojson-test-{}", std::process::id()));
+        fs::create_dir_all(root.join("work")).unwrap();
+        let source = root.join("source.sl2");
+        let path = root.join("work/survey.geojson");
+        fs::write(&source, recording()).unwrap();
+        let o: Settings = serde_json::from_value(json!({
+          "auto":80,"gain":0,"contrast":100,"denoise":1,"heading":0,"offset":0,
+          "layback":0,"smooth":1,"mask":1.5,"outer":100,"minSpeed":0.7,"maxTurn":10,
+          "side":"both","method":"blend","bottom":"log","picks":[],"exclude":[[17,23]]
+        }))
+        .unwrap();
+        let log = Log::open(&source, |_, _| true, |_| {}).unwrap();
+        let session = Session::prepare(Arc::new(log), &o);
+        let mut features = session.footprints(&o, [0, 40]);
+        assert_eq!(features[0]["geometry"]["type"], "LineString");
+        let coverage = &features[1]["geometry"];
+        assert_eq!(coverage["type"], "MultiPolygon");
+        let polys = coverage["coordinates"].as_array().unwrap();
+        assert_eq!(polys.len(), 4, "two sides split by the masked interval");
+        for poly in polys {
+            let ring = poly[0].as_array().unwrap();
+            assert!(ring.len() >= 4);
+            assert_eq!(ring.first(), ring.last())
+        }
+        let filtered = session.footprints(&o, [17, 23]);
+        assert!(filtered[1]["geometry"].is_null());
+        let contact = json!({"type":"Feature","properties":{"ping":7,"name":"Test"},
+          "geometry":{"type":"Point","coordinates":[1.0,2.0]}});
+        features.push(contact.clone());
+        let project = json!({"type":"FeatureCollection","features":features,
+          "sidescan":{"version":1,"identity":fingerprint(&source).unwrap(),
+          "source":relative(path.parent().unwrap(),&source),"zoom":2}});
+        fs::write(&path, serde_json::to_vec(&project).unwrap()).unwrap();
+        let (file, view) = resolve(&path).unwrap();
+        assert_eq!(file, source.canonicalize().unwrap());
+        assert_eq!(view["zoom"], 2);
+        assert_eq!(view["contacts"], json!([contact]));
+        drop(session);
+        fs::remove_file(&source).unwrap();
+        fs::remove_file(&path).unwrap();
+        fs::remove_dir(root.join("work")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
+}
