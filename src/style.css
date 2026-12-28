@@ -34,6 +34,11 @@ button.active,.switch button.active{color:var(--accent);background:#1c3939}
 #hud,#line{cursor:crosshair;touch-action:none}
 #overlay{pointer-events:none}
 #hint,#notice,#source,#exag,#toast{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);border:1px solid #ffffff25;border-radius:6px;background:#0b121bec;padding:7px 11px;max-width:95%;width:max-content;font-size:12px;pointer-events:none}
+#passes{position:absolute;bottom:12px;left:50%;transform:translateX(-50%);display:flex;align-items:center;background:#0b111aeb;color:white;border-radius:7px;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#passes button{height:30px;width:31px;padding:0;background:transparent;color:inherit;border:none}
+#passes button:hover,#passes button:focus-visible{background:#ffffff29}
+#passes b{font-weight:550}
+#passHeading{margin-left:9px;padding-left:9px;border-left:1px solid #ffffff4d;color:#cdd8dd}
 #hint:empty,#notice:empty,#source:empty{display:none}
 #notice{top:12px;bottom:auto}
 #source{right:8px;left:auto;transform:none;bottom:8px;font-size:10px;color:#bfd0dc;background:#08141cb8;padding:4px 6px;border:none}

@@ -35,15 +35,19 @@ function index(t){
 }
 
 export function matches(t,m){
- if(m.track!=null)return m.track===t.key?[m]:[]
+ // A marked contact owns one exact sample. Include it in the same
+ // grouping as projected hits so it replaces, not duplicates, that pass.
+ const anchor=m.track===t.key?m:null
  const {raw:r,p}=t,{blocks,hits}=cache.get(p)||index(t)
- if(hits.has(m))return hits.get(m)
+ const cached=hits.get(m)
+ if(cached&&cached.anchor===anchor)return cached.out
  const [lon,lat]=m.xy,out=[]
  let last=-1,best
  for(const block of blocks){
-  if(lon<block.west||lon>block.east||lat<block.south||lat>block.north)continue
+  const original=anchor&&anchor.i>=block.start&&anchor.i<block.end
+  if(!original&&(lon<block.west||lon>block.east||lat<block.south||lat>block.north))continue
   for(let i=block.start;i<block.end;i++){
-   const hit=beamHit(t,m.xy,i)
+   const hit=anchor?.i===i?anchor:beamHit(t,m.xy,i)
    if(!hit)continue
    // Coalesce adjacent pings seeing the same waypoint, keeping each
    // separate pass through it, even within a single recording.
@@ -51,12 +55,15 @@ export function matches(t,m){
     if(best)out.push(best)
     best=null
    }
-   if(!best||hit.error<best.error)best=hit
+   if(!best||hit===anchor||best!==anchor&&hit.error<best.error)best=hit
    last=i
   }
  }
  if(best)out.push(best)
- hits.set(m,out)
+ if(anchor&&!out.includes(anchor)){
+  out.push(anchor);out.sort((a,b)=>a.i-b.i)
+ }
+ hits.set(m,{anchor,out})
  return out
 }
 
@@ -69,14 +76,21 @@ export function waterfallOffset(t,hit,mode){
  return g
 }
 
+// Keep survey order stable while stepping, regardless of which track is active.
+// Time selections filter the mosaic, not the available waterfall views.
+export function passes(s,m){
+ return s.tracks.filter(t=>t.visible).flatMap(t=>matches(t,m).map(hit=>({t,hit})))
+}
+
 export function choosePass(s,m){
+ const original=s.tracks.find(t=>t.key===m.track)
+ if(original)return {t:original,hit:m}
  let best=null,score=Infinity
  for(const t of s.tracks){
-  if(!t.visible&&m.track==null)continue
+  if(!t.visible)continue
   const [lo,hi]=t.onlyView?t.slice:t.selection||[0,t.raw.n-1]
   for(const hit of matches(t,m)){
    const i=hit.i
-   if(m.track!=null)return {t,hit}
    const cost=(i<lo||i>hi?16:0)+(t!==s.current?8:0)+
     (t.p.usable[i]?0:4)+(Number.isFinite(waterfallOffset(t,hit,'flat'))?0:2)+
     Math.abs(i-t.i)/t.raw.n+hit.error*.1

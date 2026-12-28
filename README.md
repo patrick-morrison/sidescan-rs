@@ -4,7 +4,7 @@
 
 ![Corrected sidescan and survey mosaic at Guildford](docs/survey.png)
 
-Right-click either view to mark a contact, copy coordinates or measure. Import and export GPX waypoints, tracks and routes. Click a waypoint on the map or in **Contacts** to jump to a matching waterfall pass.
+Right-click either view to mark a contact, copy coordinates or measure. Import and export GPX waypoints, tracks and routes. Select a contact in either view or in **Contacts**. Use the waterfall arrows to compare passes.
 
 Export the visible mosaic as GeoTIFF, pings as CSV or contacts as GeoJSON.
 

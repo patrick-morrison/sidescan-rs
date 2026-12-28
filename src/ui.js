@@ -14,6 +14,7 @@ export const icons={
  minus:'M5 12h14',plus:'M5 12h14M12 5v14',
  fit:'M3 9V4h5m8 0h5v5M3 15v5h5m8 0h5v-5M8 9h8v6H8z',
  focus:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0M12 2v4m0 12v4M2 12h4m12 0h4M13 12a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+ left:'M15 5l-7 7 7 7',right:'M9 5l7 7-7 7',
  prev:'M5 5v14M19 5 8 12l11 7z',next:'M19 5v14M5 5l11 7-11 7z',play:'M6 4v16l14-8z',pause:'M7 5v14m10-14v14',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1',
  close:'M5 5l14 14M5 19 19 5',pen:'m3 21 1-5L17 3l4 4-13 13zM14 6l4 4'

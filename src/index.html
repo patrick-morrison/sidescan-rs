@@ -34,6 +34,11 @@
  </div>
  <div class="viewport" id="scanView">
   <canvas id="scan"></canvas><canvas id="hud"></canvas>
+  <div id="passes" role="group" aria-label="Contact passes" hidden>
+   <button id="prevPass" data-icon="left" aria-label="Previous pass" title="Previous pass"></button>
+   <span aria-live="polite"><b id="passCount"></b><span id="passHeading"></span></span>
+   <button id="nextPass" data-icon="right" aria-label="Next pass" title="Next pass"></button>
+  </div>
   <div id="box" hidden></div><div id="hint"></div>
  </div>
  <div class="bar base">

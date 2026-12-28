@@ -249,7 +249,9 @@ export function chart(s,job,seek,actions){
   },focus(xy){
    if(!map)return
    following(false);if(three)set3d(false)
-   map.jumpTo({center:xy,zoom:Math.max(16,map.getZoom())})
+   const centre=map.getCenter()
+   if(map.getZoom()<16||Math.abs(centre.lng-xy[0])>1e-9||Math.abs(centre.lat-xy[1])>1e-9)
+    map.jumpTo({center:xy,zoom:Math.max(16,map.getZoom())})
   },snapshot:()=>map?{base:$('basemap').value,center:map.getCenter().toArray(),zoom:map.getZoom(),follow,three}:null,hover(xy){hover=xy;draw()},update(){
   if(three)moveMarker(s.current)
   if(follow&&!three)centre();draw()

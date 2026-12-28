@@ -122,7 +122,7 @@ test('SL3 skips short auxiliary records and reads the combined and secondary ech
  assert.equal(truncated.raw.n,2);assert.match(truncated.raw.warn,/Invalid echo length/)
 })
 
-import {matches,choosePass,waterfallOffset} from './src/waypoints.js'
+import {matches,choosePass,passes,waterfallOffset} from './src/waypoints.js'
 
 function crossing(key){
  const ones=[1,1,1,1],zeros=[0,0,0,0]
@@ -151,7 +151,7 @@ test('waypoints need a valid position, bottom and coverage, linked contacts keep
  assert.deepEqual(matches(t,m),[])
  const c={...m,track:'a',i:0,g:4}
  assert.deepEqual(matches(t,c),[c])
- assert.deepEqual(matches(crossing('b'),c),[])
+ assert.deepEqual(matches(crossing('b'),c).map(h=>h.i),[1,2])
 })
 test('waypoint navigation respects visibility, selected interval and current pass',()=>{
  const a=crossing('a'),b=crossing('b'),s={tracks:[a,b],current:b},m={xy:[.00008,0]}
@@ -162,4 +162,17 @@ test('waypoint navigation respects visibility, selected interval and current pas
  assert.equal(choosePass(s,m).t,a)
  a.visible=false
  assert.equal(choosePass(s,m),null)
+})
+test('pass order stays fixed across recordings and retains a marked ping only once',()=>{
+ const a=crossing('a'),b=crossing('b'),s={tracks:[a,b],current:b}
+ const m=Object.freeze({xy:[.00008,0],track:'a',i:0,g:8})
+ assert.equal(choosePass(s,m).hit,m)
+ const order=()=>passes(s,m).map(({t,hit})=>[t.key,hit.i])
+ const expected=[['a',0],['a',2],['b',1],['b',2]]
+ assert.deepEqual(order(),expected)
+ s.current=a;a.onlyView=true;a.slice=[0,1]
+ assert.deepEqual(order(),expected)
+ b.visible=false
+ assert.deepEqual(order(),expected.slice(0,2))
+ assert.equal(passes(s,m)[0].hit,m)
 })

@@ -1,4 +1,4 @@
-import {beamHit,matches,choosePass,waterfallOffset} from './waypoints.js'
+import {beamHit,matches,passes,choosePass,waterfallOffset} from './waypoints.js'
 import {state,extent,composite,limits,trackPanel,dropped} from './survey.js'
 import {readGPX,writeGPX,navigation,restoreLine} from './gpx.js'
 import {contacts} from './contacts.js'
@@ -41,23 +41,49 @@ function surveyJob(op,g){
  return job(op,g)
 }
 const layout=panels()
-function jumpContact(m){
- pause();hideMenu();tool('')
- const match=choosePass(s,m)
- if(!match){s.selected=m;contactList.render();map.focus(m.xy);map.draw();hud();return}
- const {t,hit}=match
- t.visible=true;map.hold()
- if(t!==s.current)selectTrack(t)
- if(Number.isFinite(hit.g)){
-  const mode=$('mode')
-  const target=mode.value==='raw'||!Number.isFinite(waterfallOffset(t,hit,'flat'))?'raw':'flat'
-  if(mode.value!==target){mode.value=target;mode.onchange()}
-  const across=Math.abs(waterfallOffset(t,hit,target))
-  s.zoom=Math.min(s.zoom,viewRange(t.raw,hit.i)*.91/Math.max(.01,across))
-  displaySpan=0
+let selectedPing=null
+function passControls(step=0){
+ const m=s.selected
+ const views=m&&s.current&&!s.tool&&['flat','raw'].includes($('mode').value)?passes(s,m):[]
+ const index=views.findIndex(v=>v.t===s.current&&v.hit.i===selectedPing)
+ if(index<0||views.length<2){show('passes',false);return}
+ if(step)return jumpContact(m,views[(index+step+views.length)%views.length])
+ const {t,hit}=views[index]
+ const heading=(Math.round(t.p.heading[hit.i]/rad)+360)%360
+ text('passCount','Pass '+(index+1)+' / '+views.length)
+ text('passHeading',String(heading).padStart(3,'0')+'°')
+ $('passes').title=t.name+' · '+clock(t.raw.time[hit.i])+' · Heading '+heading+'° · '+(hit.g<0?'Port':'Starboard')
+ show('passes',true)
+}
+on('prevPass',()=>passControls(-1))
+on('nextPass',()=>passControls(1))
+function jumpContact(m,match=choosePass(s,m)){
+ pause();hideMenu()
+ if(s.tool)tool('')
+ const mode=$('mode'),raw=mode.value==='raw'
+ const reveal=match&&!match.t.visible,changed=s.selected!==m
+ if(match){
+  const {t,hit}=match
+  t.visible=true;map.hold()
+  if(t!==s.current)selectTrack(t,{defer:true})
+  else token++
+  if(Number.isFinite(hit.g)){
+   mode.value=raw||!Number.isFinite(waterfallOffset(t,hit,'flat'))?'raw':'flat'
+   for(const id of ['in','out','scale'])$(id).disabled=false
+   const across=Math.abs(waterfallOffset(t,hit,mode.value))
+   s.zoom=Math.min(s.zoom,viewRange(t.raw,hit.i)*.91/Math.max(.01,across))
+   displaySpan=0
+  }
+  s.i=hit.i;hover=null
  }
- seek(hit.i);s.selected=m;contactList.render()
- map.focus(m.xy);redraw();hud()
+ s.selected=m;selectedPing=match?.hit.i
+ if(changed)contactList.render()
+ passControls()
+ if(match)update()
+ map.focus(m.xy)
+ if(reveal){trackList.render();redraw()}
+ else map.draw()
+ if(!match)hud()
 }
 const contactList=contacts(s,jumpContact,redrawMarks,geojson,(...args)=>download(...args))
 const trackList=trackPanel(s,t=>selectTrack(t,{focus:true}),redraw,removeTrack)
@@ -84,10 +110,11 @@ function remember(){
  s.current.mode=$('mode').value
  s.onlyView=$('onlyView').checked
 }
-function selectTrack(t,{focus=false,keepTool=false}={}){
+function selectTrack(t,{focus=false,keepTool=false,defer=false}={}){
  if(t?.parts){map.focus(t.parts[0][0].xy);redraw();return}
  pause()
  remember()
+ if(!defer){s.selected=null;passControls()}
  s.current=t;worker=t?.worker
  token++;displaySpan=0;hover=null;scan=null
  document.body.classList.toggle('gpxOnly',!t)
@@ -101,7 +128,7 @@ function selectTrack(t,{focus=false,keepTool=false}={}){
   text('badge',t.demo?'EXCERPT':t.name.slice(-3).toUpperCase());text('name',t.demo?'Sample':t.name)
   $('name').title=t.name
   if(DESKTOP)document.title=t.name
-  controls();summary();update()
+  controls();summary();if(!defer)update()
   if(focus){t.visible=true;if(t.p.good[t.i])map.focus(point(t.p,t.i))}
  }else{
   show('processing',false)
@@ -113,6 +140,7 @@ function selectTrack(t,{focus=false,keepTool=false}={}){
  trackList.render();contactList.render();map.draw()
 }
 function redraw(fit=false){
+ passControls()
  if(fit)map.fit()
  map.invalidate()
 }
@@ -286,7 +314,7 @@ window.ondrop=async e=>{
 }
 function seek(i,quiet=false){
  if(!s.raw)return
- if(s.selected&&s.selected.i!==i)s.selected=null
+ if(s.selected&&selectedPing!==i){s.selected=null;passControls();contactList.render()}
  if(!quiet)pause()
  s.i=clamp(Math.round(i),0,s.raw.n-1);hover=null
  update()
@@ -345,7 +373,9 @@ async function render(){
  }catch(e){if(e.message!=='Closed')toast(e.message)}
  finally{rendering=false;if(pending){pending=false;render()}}
 }
+let visibleMarks=[]
 function hud(){
+ visibleMarks=[]
  if(!scan)return
  const c=context('hud');if(!c)return
  const {ctx:x,w,h}=c,{p,raw:r}=s,{rows,range,aux,mode}=scan
@@ -390,11 +420,13 @@ function hud(){
   if(v<32||v>h)continue
   const u=xx(waterfallOffset(s.current,hit,mode))
   if(!Number.isFinite(u)||u<0||u>w)continue
-  const selected=m===s.selected
+  const selected=m===s.selected&&hit.i===selectedPing
   x.fillStyle=gold;x.strokeStyle='#231603';x.beginPath();x.arc(u,v,selected?7:5,0,7);x.fill();x.stroke()
   x.font='600 11px system-ui';x.fillStyle='white';x.shadowColor='black';x.shadowBlur=5
-  const left=u+x.measureText(m.name).width+18>w
-  x.textAlign=left?'right':'left';x.fillText(m.name,u+(left?-1:1)*(selected?18:9),Math.max(44,v))
+  const width=x.measureText(m.name).width,left=u+width+18>w
+  const labelX=u+(left?-1:1)*(selected?18:9),labelY=Math.max(44,v)
+  visibleMarks.push({u,v,m,hit,x:left?labelX-width:labelX,y:labelY,width})
+  x.textAlign=left?'right':'left';x.fillText(m.name,labelX,labelY)
   x.shadowBlur=0
   if(selected&&!s.pin)reticle(x,u,v)
  }
@@ -453,7 +485,7 @@ function locationAt(e){
 }
 function tool(name){
  cropStart=null;show('box',false);active('figure',name==='figure')
- s.tool=name;s.a=null;s.target=null;s.done=false;map.draw()
+ s.tool=name;s.a=null;s.target=null;s.done=false;map.draw();passControls()
  show('readout',false);show('mapCrop',name==='figure');show('mapBox',false)
  document.body.classList.toggle('measuring',name==='measure')
  for(const id of ['edit','mark','measure'])active(id,name===id)
@@ -570,7 +602,7 @@ function menu(e,m){
  quick.onsubmit=event=>{
   event.preventDefault()
   s.contacts.push({xy:m.xy,track:m.track,i:m.i,g:m.g,name:label.value.trim()||'Contact '+(s.contacts.length+1),bed:m.track?s.p.bed[m.i]:null,bearing:m.track?s.p.heading[m.i]/rad:null})
-  s.selected=s.contacts.at(-1);$('find').value='';hideMenu();redrawMarks()
+  s.selected=s.contacts.at(-1);selectedPing=m.i;$('find').value='';hideMenu();redrawMarks()
  }
  on('measureHere',()=>{hideMenu();tool('measure');s.a=m;preview(null)})
  on('copyHere',async()=>{
@@ -589,7 +621,16 @@ $('hud').onpointerup=e=>{
   if(rect.w<10||rect.h<10)return
   tool('');figure(rect);return
  }
- if(drag&&Math.abs(e.clientY-drag.y)<3)seek(drag.i);drag=null;render()}
+ const tap=drag&&Math.abs(e.clientY-drag.y)<3?drag:null
+ drag=null
+ if(tap){
+  const {offsetX:x,offsetY:y}=e
+  const mark=visibleMarks.find(a=>Math.hypot(a.u-x,a.v-y)<9)||
+   visibleMarks.find(a=>x>=a.x&&x<=a.x+a.width&&Math.abs(a.y-y)<8)
+  if(mark)return jumpContact(mark.m,{t:s.current,hit:mark.hit})
+  seek(tap.i)
+ }else render()
+}
 $('hud').onpointercancel=()=>{drag=null;cropStart=null;show('box',false)}
 $('hud').onwheel=e=>{
  e.preventDefault()
@@ -668,6 +709,7 @@ function play(){
 on('play',play);on('back',()=>jump(-10));on('next',()=>jump(10))
 window.onkeydown=e=>{
  if($('modal').open||e.target.matches('input,select')||!quick.hidden||!$('welcome').hidden)return
+ if(e.code==='Space'&&e.target.closest('#passes'))return
  if(e.code==='Space'){e.preventDefault();play()}
  if(e.key==='Escape'){tool('');show('processing',false);show('layerList',false);show('timePanel',false);trackList.toggle(false);if(s.p){summary();timeline();map.refresh()}}
  if(e.key==='ArrowRight')seek(s.i+1)
@@ -677,13 +719,13 @@ for(const [id,cls] of [['fullScan','scanOnly'],['fullMap','mapOnly']])on(id,()=>
  document.body.classList.toggle(cls);active(id,document.body.classList.contains(cls))
 })
 new ResizeObserver(()=>{if(s.p){render();timeline()}}).observe($('scanView'))
-function redrawMarks(){contactList.render();hud();map.draw();timeline()}
+function redrawMarks(){passControls();contactList.render();hud();map.draw();timeline()}
 async function adjust(){
  if(!s.raw)return
  const t=s.current,v=t.revision=(t.revision||0)+1
  const {p}=await job('adjust')
  if(v!==t.revision)return
- t.p=p;t.box=bounds(t)
+ t.p=p;t.box=bounds(t);passControls()
  if(t===s.current){token++;summary();update()}
  map.invalidate()
 }
@@ -776,7 +818,7 @@ function exportDialog(){
 on('export',exportDialog)
 on('help',()=>{
  pause()
- modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Click a waypoint on the map or in Contacts to inspect a matching pass. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
+ modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Select a contact in either view or in Contacts. Use the arrows on the waterfall to compare passes from visible tracks. The angle is boat heading. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
  if($('sample'))on('sample',()=>{$('modal').close();demo()})
 })
 function timeFilter(a,b,follow=false){
