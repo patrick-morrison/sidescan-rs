@@ -1,6 +1,8 @@
 # sidescan-rs
 
-[Open the viewer](https://patrick-morrison.github.io/sidescan-rs/) and drop in Lowrance SL2 or SL3 files or a survey folder. **Tracks** shows or hides each pass. Click a name to inspect its waterfall.
+[Open the viewer](https://patrick-morrison.github.io/sidescan-rs/) and drop in Lowrance SL2 or SL3 files or a survey folder. **Tracks** shows or hides each pass. Click a name to inspect its waterfall. Scroll the waterfall or timeline to move through a recording.
+
+Press **/** to find a contact, waypoint or track, or paste decimal coordinates in latitude, longitude order. Press **Enter** to jump to the result.
 
 ![Corrected sidescan and survey mosaic at Guildford](docs/survey.png)
 

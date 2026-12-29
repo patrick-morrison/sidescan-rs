@@ -284,3 +284,22 @@ test('portable QGIS survey includes filtered lines, bottom picks and safe contac
  assert.deepEqual(Object.keys(bare).sort(),['Survey.qgs','survey_mosaic.tif'])
  assert.match(new TextDecoder().decode(bare['Survey.qgs']),/EPSG:32618/)
 })
+
+import {coordinates,searchSurvey} from './src/search.js'
+test('search accepts decimal latitude first and preserves map precision',()=>{
+ const expected=[141.2345678,-32.1234567]
+ for(const q of ['-32.1234567, 141.2345678',' −32.1234567 141.2345678 ']){
+  assert.deepEqual(coordinates(q),expected)
+  assert.equal(searchSurvey({},q)[0].item.temporary,true)
+ }
+ for(const q of ['141.2345678,-32.1234567','-31,181','-31,','-31,115,3','1-OvularMound-6m'])assert.equal(coordinates(q),null)
+})
+test('search finds survey names, numbered targets, recordings and GPX routes',()=>{
+ const s={contacts:[{name:'Starfish Bay'},{name:'71-LongRidge-9m',file:'targets.gpx'}],tracks:[{name:'Survey 12.sl2'}],lines:[{name:'Rivière',kind:'rte'}]}
+ const find=q=>searchSurvey(s,q)[0]?.item
+ for(const q of ['T71','long ridge','ridge 71'])assert.equal(find(q),s.contacts[1])
+ assert.equal(find('star fish'),s.contacts[0])
+ assert.equal(find('SL2'),s.tracks[0])
+ assert.equal(find('riviere'),s.lines[0])
+ assert.equal(find('missing'),undefined)
+})

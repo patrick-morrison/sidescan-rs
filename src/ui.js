@@ -1,5 +1,6 @@
 export const $=id=>document.getElementById(id)
 export const icons={
+ search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
  grid:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
  eye:'M2 12Q12 -3 22 12Q12 27 2 12zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
  eyeOff:'M3 3l18 18M6 7q-2 1-4 5 6 9 14 6M9 5q7-2 13 7l-3 4M10 10a3 3 0 0 0 4 4',

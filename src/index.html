@@ -59,7 +59,10 @@
 <div id="divide" role="separator" aria-label="Resize sonar and map" tabindex="0"></div>
 <section id="chart">
  <div class="bar">
-  <h2 data-icon="map">Survey</h2>
+  <label class="mapSearch" data-icon="search" title="Search names or latitude, longitude (/)">
+   <input id="mapSearch" type="search" role="combobox" aria-label="Search names or latitude, longitude" aria-controls="searchResults" aria-expanded="false" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Name or lat, lon">
+  </label>
+  <div id="searchResults" role="listbox" hidden></div>
   <div class="switch"><button id="two" class="active">Map</button><button id="three" title="Explore depth soundings" data-icon="cube">3D</button></div>
   <span class="spacer"></span>
   <button class="plain" id="period" title="Filter track and mosaic by elapsed time">Time</button>
@@ -86,7 +89,7 @@
    <label><input type="checkbox" id="onlyView"> Follow waterfall</label>
   </div>
   <div id="layerList" class="popover" hidden>
-   <label>Base<select id="basemap" aria-label="Basemap"><option value="bing">Bing Satellite</option><option value="esri" selected>Esri World Imagery</option><option value="wa">Landgate WA</option><option value="offline">Offline grid</option></select></label>
+   <label>Base<select id="basemap" aria-label="Basemap"><option value="esri" selected>Esri World Imagery</option><option value="wa">Landgate WA</option><option value="offline">Offline grid</option></select></label>
    <label><input type="checkbox" id="showMosaic" checked> Corrected mosaic</label>
    <label><input type="checkbox" id="showWaypoints" checked> Waypoints</label>
    <label><input type="checkbox" id="showTrack" checked> Vessel track</label>
@@ -107,7 +110,7 @@
   <span class="stat">Depth <b id="depth"></b></span><span class="stat">Range <b id="range"></b></span>
   <span class="stat">Ping <b id="ping"></b></span>
  </div>
- <div class="profile"><canvas id="line" title="Drag through the recording · Shift-drag to select a time interval"></canvas></div>
+ <div class="profile"><canvas id="line" title="Scroll or drag through the recording · Shift-drag to select a time interval"></canvas></div>
 </section>
 </main>
 <div id="slide" hidden title="Resize contacts"></div>

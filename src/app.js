@@ -12,6 +12,7 @@ import {newHandle,request,connect} from './native.js'
 import {viewRange,clamp,lower,rad,point,span,bounds,grid,csv,defaults,flags,units} from './core.js'
 import {theme,$,text,active,show,on,toast,modal,save,clock,icon,context,palette,palettes,paint} from './ui.js'
 import {chart} from './chart.js'
+import {quickSearch} from './search.js'
 const s=state()
 const red='#ff8980',gold='#ffc06c',fmt=n=>n.toLocaleString('en-US')
 const url=URL.createObjectURL(new Blob([WORKER],{type:'text/javascript'}))
@@ -76,7 +77,7 @@ $('showWaypoints').onchange=waypointVisibility
 on('waypointEye',()=>{$('showWaypoints').checked=!$('showWaypoints').checked;waypointVisibility()})
 on('prevPass',()=>passControls(-1))
 on('nextPass',()=>passControls(1))
-function jumpContact(m,match=choosePass(s,m)){
+function jumpContact(m,match=choosePass(s,m),minZoom){
  pause();hideMenu()
  if(s.tool)tool('')
  const mode=$('mode'),raw=mode.value==='raw'
@@ -99,7 +100,7 @@ function jumpContact(m,match=choosePass(s,m)){
  if(changed)contactList.render()
  passControls()
  if(match)update()
- map.focus(m.xy)
+ map.focus(m.xy,minZoom)
  if(reveal){trackList.render();redraw()}
  else map.draw()
  if(!match)hud()
@@ -107,6 +108,17 @@ function jumpContact(m,match=choosePass(s,m)){
 const contactList=contacts(s,jumpContact,redrawMarks,geojson,(...args)=>download(...args))
 const trackList=trackPanel(s,t=>selectTrack(t,{focus:true}),redraw,removeTrack)
 const map=chart(s,surveyJob,seek,{locate,navigate,jumpContact,menu,click:pickAction,preview,distance,ruler,reticle})
+quickSearch(s,$('mapSearch'),$('searchResults'),item=>{
+ if(item.xy){
+  const match=choosePass(s,item)
+  jumpContact(item,match,18.5)
+  if(!match&&s.tracks.length)toast('No visible sidescan pass here')
+ }else{
+  item.visible=true
+  if(item.parts){s.selected=null;redrawMarks()}
+  selectTrack(item,{focus:true});trackList.render();redraw()
+ }
+})
 on('saveProject',()=>{if(!batchActive){pause();remember();saveProject(s,map,layout,job)}})
 function busy(msg,cancel){
  show('loading',!!msg);text('message',msg||'');$('progress').removeAttribute('value')
@@ -287,7 +299,7 @@ async function loadBatch(files,project=null,demo=false){
   s.lines.push(...lines)
   if(project)restore(s,project,layout)
   const chosen=s.tracks.find(t=>t.key===project?.current)||s.current||s.tracks[0]||null
-  $('find').value='';selectTrack(chosen);showSurvey()
+  $('find').value='';$('mapSearch').value='';$('mapSearch').blur();selectTrack(chosen);showSurvey()
   if(project){contactList.toggle(!!project.list);waypointVisibility()}
   if(initial||replace)map.open(project?.map)
   if(!project?.map&&(s.tracks.length>1||lines.length||marks.length||!s.current))map.fit(!!logs.length)
@@ -457,6 +469,11 @@ function hud(){
   if(a||b)ruler(x,a||b,a&&b,w,h)
   else show('readout',false)
  }else if(s.a)show('readout',false)
+ if(!s.pin&&!aux&&s.selected?.temporary&&selectedPing!=null){
+  const hit=matches(s.current,s.selected).find(h=>h.i===selectedPing)
+  const u=hit&&xx(waterfallOffset(s.current,hit,mode))
+  if(Number.isFinite(u))reticle(x,u,yy(hit.i))
+ }
  const pin=s.pin
  if(pin&&!aux&&pin.track===s.current.key&&Number.isFinite(pin.g)){
   const g=pin.g
@@ -685,12 +702,14 @@ $('hud').onpointerup=e=>{
  }else render()
 }
 $('hud').onpointercancel=()=>{drag=null;cropStart=null;show('box',false)}
-$('hud').onwheel=e=>{
+function scrollRecording(e){
+ if(e.target.closest('select'))return
  e.preventDefault()
- if(cropStart)return
+ if(cropStart||selectionStart!=null||!e.deltaY)return
  if(e.ctrlKey||e.metaKey)zoom(Math.sign(-e.deltaY))
  else if(s.raw)seek(s.i+Math.sign(e.deltaY)*Math.ceil(Math.abs(e.deltaY)*.26))
 }
+for(const id of ['hud','timeline'])$(id).addEventListener('wheel',scrollRecording,{passive:false})
 function zoom(k){
  if(['primary','secondary','down'].includes($('mode').value))return
  s.zoom=k?clamp(s.zoom*2**(k/2),.5,8):1;update()
@@ -762,6 +781,12 @@ function play(){
 on('play',play);on('back',()=>jump(-10));on('next',()=>jump(10))
 window.onkeydown=e=>{
  if($('modal').open||e.target.matches('input,select')||!quick.hidden||!$('welcome').hidden)return
+ if(e.key==='/'||(e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){
+  e.preventDefault()
+  document.body.classList.remove('scanOnly');active('fullScan',false)
+  $('mapSearch').focus();$('mapSearch').select();return
+ }
+ if(e.key==='Escape'&&s.selected?.temporary){s.selected=null;redrawMarks()}
  if(e.code==='Space'&&e.target.closest('#passes'))return
  if(e.code==='Space'){e.preventDefault();play()}
  if(e.key==='Escape'){tool('');show('processing',false);show('layerList',false);show('timePanel',false);trackList.toggle(false);if(s.p){summary();timeline();map.refresh()}}
@@ -884,7 +909,7 @@ function exportDialog(){
 on('export',exportDialog)
 on('help',()=>{
  pause()
- modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall, click the track, or scrub the depth profile. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Select a contact in either view or in Contacts. Use the arrows on the waterfall to compare passes from visible tracks. The angle is boat heading. Sheet compares corrected crops at one scale. North up rotates each crop by its heading at the contact. Beam arrows point from the boat towards the contact. Distinct angles keeps views at least 15° apart by beam direction. Layers → Waypoints hides markers in both views. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. 3D interpolates smoothed bottom picks between tracks. Sidescan drape adds imagery to that surface. Soundings shows individual picks. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
+ modal('SL2 viewer','<h3>Inspect</h3><p>Drop a folder or add SL2, SL3 and GPX files. Select a name in Tracks to inspect it. Checkboxes control map visibility. Scroll or drag the waterfall or timeline, or click the track. Space plays. Arrow keys step one ping. Time runs up the waterfall.</p><h3>Correct</h3><p>Raw shows slant range and the picked bottom. Corrected uses horizontal range assuming a flat bed. Process lets you place bottom anchors, joined by straight lines. Esc finishes. Shift-drag the timeline to isolate a pass. Use Time → Reset to clear it.</p><h3>Map</h3><p>Positions use smoothed GPS and course over ground. Select a contact in either view or in Contacts. Use the arrows on the waterfall to compare passes from visible tracks. The angle is boat heading. Sheet compares corrected crops at one scale. North up rotates each crop by its heading at the contact. Beam arrows point from the boat towards the contact. Distinct angles keeps views at least 15° apart by beam direction. Layers → Waypoints hides markers in both views. Check turns and transducer offsets before relying on a contact. The mosaic masks the centre and slow or tight turns. 3D shows depth picks along survey lines. Colour indicates depth and the vertical slider exaggerates relief. 3D interpolates smoothed bottom picks between tracks. Sidescan drape adds imagery to that surface. Soundings shows individual picks. Online basemaps request tiles for the visible area. Choose Offline grid in Layers to disable imagery.</p><h3>Save</h3><p>Choose Screenshot and drag a box on the waterfall or map. Pan or zoom in the preview, then save a PNG. Export saves GIS files and settings. Right-click either view to mark, measure or copy coordinates. '+(DESKTOP?'Save project keeps your settings and contacts in GeoJSON. Keep the original recordings.':'Open the project with its recordings to resume in the browser.')+'</p>'+(SAMPLE&&!s.current&&!s.lines.length&&!s.contacts.length?'<button id="sample">Open Sample</button>':''))
  if($('sample'))on('sample',()=>{$('modal').close();demo()})
 })
 function timeFilter(a,b,follow=false){
@@ -1027,7 +1052,6 @@ function figure(rect,shot){
    const len=Math.min(w*.68,ctx.measureText(shot.credit).width+12)
    ctx.fillStyle='#ffffffe6';ctx.fillRect(w-len,h-size*1.55,len,size*1.55)
    ctx.fillStyle='#17212a';ctx.fillText(shot.credit,w-5,h-size*.43,len-10);ctx.restore()
-   if(shot.logo?.naturalWidth)ctx.drawImage(shot.logo,w-size*5,h-size*3.7,size*5,size*2)
   }
   ctx.globalCompositeOperation='destination-over';ctx.fillStyle='#080a0c';ctx.fillRect(0,0,w,h);ctx.globalCompositeOperation='source-over'
   if(bar){

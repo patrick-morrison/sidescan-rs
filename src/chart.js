@@ -70,7 +70,7 @@ export function chart(s,job,seek,actions){
   $('surface').value=['points','depth','drape'].includes(v?.surface)?v.surface:'depth'
   if(three)set3d(false)
   revision++;patch=null;hover=null;reset=true
-  if(v&&['bing','esri','wa','offline'].includes(v.base))background.set(v.base,true)
+  if(v?.base)background.set(['wa','offline'].includes(v.base)?v.base:'esri',true)
   map.resize();following(true)
   if(Number.isFinite(v?.zoom)&&Array.isArray(v.center)&&v.center.length===2&&v.center.every(Number.isFinite)&&Math.abs(v.center[0])<=180&&Math.abs(v.center[1])<=85){
    following(!!v.follow);map.jumpTo({center:v.center,zoom:clamp(v.zoom,1,22)})
@@ -218,7 +218,7 @@ export function chart(s,job,seek,actions){
    ctx.beginPath();ctx.moveTo(0,-13);ctx.lineTo(9,10);ctx.lineTo(0,6);ctx.lineTo(-9,10);ctx.closePath();ctx.fillStyle='white';ctx.fill();ctx.strokeStyle='#092028';ctx.lineWidth=2;ctx.stroke();ctx.restore()
   }
   if(hover&&!s.pin&&s.current?.visible)dot(hover,'white',5)
-  const pin=s.pin||($('showWaypoints').checked&&s.selected)
+  const pin=s.pin||((s.selected?.temporary||$('showWaypoints').checked)&&s.selected)
   if(pin)actions.reticle(ctx,X(pin.xy[0]),Y(pin.xy[1]))
   if(s.a){
    const pos=m=>[X(m.xy[0]),Y(m.xy[1])]
@@ -248,7 +248,7 @@ export function chart(s,job,seek,actions){
   ctx.drawImage(map.getCanvas(),0,0,result.width,result.height);ctx.drawImage(overlay,0,0)
   draw()
   const [a,b,c,d]=getBox()
-  return {canvas:result,box:[a,b,c,d],credit:$('credit').hidden?$('source').textContent:$('credit').textContent,logo:$('credit').querySelector('img')}
+  return {canvas:result,box:[a,b,c,d],credit:$('credit').hidden?$('source').textContent:$('credit').textContent}
  }
  return {open,refresh,draw,getBox,capture,fit,following,invalidate(){
    revision++;patch=null;draw();refresh()
@@ -256,12 +256,12 @@ export function chart(s,job,seek,actions){
    if(!map)return
    const {x,y}=map.project(xy),[w,h]=size()
    if(x<22||x>w-22||y<22||y>h-22)map.jumpTo({center:xy})
-  },focus(xy){
+  },focus(xy,minZoom=16){
    if(!map)return
    following(false);if(three)set3d(false)
    const centre=map.getCenter()
-   if(map.getZoom()<16||Math.abs(centre.lng-xy[0])>1e-9||Math.abs(centre.lat-xy[1])>1e-9)
-    map.jumpTo({center:xy,zoom:Math.max(16,map.getZoom())})
+   if(map.getZoom()<minZoom||Math.abs(centre.lng-xy[0])>1e-9||Math.abs(centre.lat-xy[1])>1e-9)
+    map.jumpTo({center:xy,zoom:Math.max(minZoom,map.getZoom())})
   },snapshot:()=>map?{base:$('basemap').value,center:map.getCenter().toArray(),zoom:map.getZoom(),follow,three,surface:$('surface').value}:null,hover(xy){hover=xy;draw()},update(){
   if(three)moveMarker(s.current)
   if(follow&&!three)centre();draw()

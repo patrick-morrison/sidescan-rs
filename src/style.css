@@ -197,10 +197,8 @@ main,body.scanOnly main,body.mapOnly main{gap:0;grid-template-columns:var(--firs
 #quick .plain{justify-content:start}
 #quick output{font:11px var(--mono);text-align:left;padding:2px 8px;color:#65757e}
 #credit{position:absolute;bottom:0;right:0;font-size:10px;max-width:calc(100% - 120px);color:#253640;background:#ffffffe0;padding:2px 5px;pointer-events:none}
-#credit img{height:17px;vertical-align:middle;margin-right:6px}
 #processing,dialog[open]{resize:both;min-width:min(320px,95vw);min-height:185px;overflow:auto;max-width:96vw;max-height:90vh}
 #processing #controls{flex:1}
-#key{width:100%;padding:8px;border:1px solid #ccd6da;border-radius:5px;cursor:text;margin:8px 0}
 #welcome{z-index:5}
 #drop,#loading{z-index:8}
 #loading[hidden]{display:none}
@@ -290,3 +288,21 @@ dialog:has(#sheetGrid) #title{white-space:nowrap;overflow:hidden;text-overflow:e
 @media(max-width:620px){header{padding:0 6px;gap:2px}header .file,header #export svg,header #open svg{display:none}}
 @media(max-width:385px){header{padding:0 3px;gap:0}header button{padding:0 3px}}
 @media(max-width:350px){header #open,header #export{font-size:0;gap:0}header #open svg,header #export svg{display:block}}
+
+#chart>.bar{position:relative;z-index:5}
+.mapSearch{position:relative;flex:0 1 205px;min-width:30px;margin-right:3px}
+.mapSearch svg{position:absolute;left:8px;top:7px;width:16px;height:16px;color:var(--muted);pointer-events:none}
+#mapSearch{display:block;width:100%;height:30px;appearance:none;padding:0 6px 0 28px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--txt);font:inherit;font-size:12px}
+#mapSearch:focus{outline:none;border-color:var(--accent);background:var(--panel)}
+#searchResults{position:absolute;top:calc(100% - 2px);left:6px;width:min(360px,100% - 12px);max-height:min(235px,40vh);overflow:auto;background:var(--panel);border:1px solid var(--line);box-shadow:0 5px 14px #10243321;border-radius:7px;padding:5px;font-size:12px;color:var(--muted)}
+#searchResults [role=option]{display:flex;align-items:center;gap:10px;padding:8px;border-radius:4px;color:var(--txt);cursor:pointer}
+#searchResults span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+#searchResults small{color:var(--muted)}
+#searchResults [aria-selected=true],#searchResults [role=option]:hover{background:var(--tint);color:var(--accent)}
+@container(max-width:510px){
+ .mapSearch:focus-within{position:absolute;inset:7px 6px;z-index:1;margin:0;background:var(--panel)}
+}
+@container(max-width:385px){
+ .mapSearch:not(:focus-within){flex:0 0 31px}
+ .mapSearch:not(:focus-within) input::placeholder{color:transparent}
+}

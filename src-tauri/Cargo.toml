@@ -1,6 +1,6 @@
 [package]
 name = "sl2-viewer"
-version = "0.3.7"
+version = "0.3.8"
 edition = "2021"
 default-run = "sl2-viewer"
 
